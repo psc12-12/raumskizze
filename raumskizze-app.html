@@ -104,6 +104,23 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .gear svg{width:22px;height:22px;stroke:var(--fg);fill:none;stroke-width:1.8}
 .app:not(.use) .gear{display:none}
 .gear.home{top:calc(64px + env(safe-area-inset-top,0px))}
+.wx{position:absolute;z-index:5;top:calc(12px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));
+  right:calc(max(16px,env(safe-area-inset-right,0px)) + 56px);max-width:420px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.app:not(.use) .wx{display:none}
+.wx-card{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.14)}
+.wx-now{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.wx-now .em{font-size:30px;line-height:1}
+.wx-now .t{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.wx-now b{font-family:var(--f-display);font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.wx-now .c{margin-left:auto;text-align:right;font-size:12px;color:var(--muted);line-height:1.35}
+.wx-fc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:8px 6px}
+.wx-fc>div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-variant-numeric:tabular-nums;min-width:0}
+.wx-fc>div+div{border-left:1px solid var(--line)}
+.wx-fc .d{font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.wx-fc .em{font-size:20px;line-height:1.2}
+.wx-fc .hi{font-weight:600}
+.wx-fc .lo{color:var(--muted)}
+.wx-fc .pr{font-size:10px;color:#2f7bd8}
 .app.use .bar,.app.use .catalog,.app.use .hint,.app.use .rlabel:not(.rl){display:none!important}
 .app.use #insp{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .rlabel.rl{pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -147,12 +164,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <button id="btnPlan" class="btn" type="button">Grundriss-Bild</button>
       <button id="btnWalls" class="btn" type="button">Wände: hoch</button>
       <button id="btnReset" class="btn" type="button">Leeren</button>
+      <button id="btnWx" class="btn" type="button">Wetter</button>
       <button id="btnDone" class="btn on" type="button">✓ Fertig</button>
     </div>
   </header>
   <main id="stage">
     <button id="btnEdit" class="gear" type="button" aria-label="Einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
+    <div id="wx" class="wx" hidden>
+      <div class="wx-card wx-now" id="wxNow"><span class="em" id="wxEm" aria-hidden="true">🌡️</span>
+        <div class="t"><span class="lbl">Außen</span><b id="wxT">–</b></div><div class="c" id="wxC"></div></div>
+      <div class="wx-card wx-fc" id="wxFc" hidden></div>
+    </div>
     <div id="empty" class="empty" hidden><p>Noch kein Bild hinterlegt. Tippe oben rechts auf das Zahnrad und lade unter „Grundriss-Bild“ dein Bild hoch.</p></div>
     <canvas id="c" tabindex="0" aria-label="3D-Ansicht des Raumplans"></canvas>
     <div id="labels"></div>
@@ -689,6 +712,19 @@ function renderInspector(){
       <div class="field"><label class="lbl" for="roomName">Name</label><input id="roomName" type="text" value="${esc(r.name)}"></div>
       <div class="field"><span class="lbl">Bodenbelag</span>${swatches(FLOORS, r.color, 'floor')}</div>
       <div class="row"><button class="btn warn" data-act="delroom">Raum löschen</button></div>`;
+  } else if (sel.kind === 'weather'){
+    const wl = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('weather.')) : [];
+    const tl = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('sensor.') && x.attributes.device_class === 'temperature') : [];
+    const cur = state.weather || {};
+    const opt = (x, v) => `<option value="${esc(x.entity_id)}"${x.entity_id===v?' selected':''}>${esc(x.attributes.friendly_name || x.entity_id)}</option>`;
+    html = `<div class="ih"><h2>Wetter</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>`;
+    html += HASS
+      ? `<div class="field"><label class="lbl" for="wxEnt">Wettervorhersage aus</label>
+          <select id="wxEnt"><option value="">automatisch (${esc(wl[0]?.attributes.friendly_name || 'keine gefunden')})</option>${wl.map(x => opt(x, cur.entity)).join('')}</select></div>
+        <div class="field"><label class="lbl" for="wxOut">Außentemperatur aus</label>
+          <select id="wxOut"><option value="">Wettervorhersage</option>${tl.map(x => opt(x, cur.outdoor)).join('')}</select></div>
+        <p class="note">Hast du einen eigenen Außenfühler, wähle ihn bei „Außentemperatur aus“. Er ist genauer als der Wetterdienst.</p>`
+      : `<p class="note">Öffne den Raumplaner im Home-Assistant-Dashboard, dann kannst du hier Wetterdienst und Außenfühler wählen.</p>`;
   } else if (sel.kind === 'plan'){
     const p = state.plan; if (!p){ insp.hidden = true; return; }
     html = `<div class="ih"><h2>Grundriss-Bild</h2><small id="planInfo">${fmt(p.width,1)} m breit</small><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
@@ -737,6 +773,10 @@ insp.addEventListener('input', e => {
 
 let rolloSliding = false;
 insp.addEventListener('change', e => {
+  if (e.target.id === 'wxEnt' || e.target.id === 'wxOut'){
+    state.weather = {...(state.weather || {}), [e.target.id === 'wxEnt' ? 'entity' : 'outdoor']: e.target.value || undefined};
+    save(); renderWeather(true); return;
+  }
   const it = sel?.kind === 'item' && findItem(sel.id); if (!it) return;
   if (e.target.id === 'rolloPos'){ rolloSliding = false; coverCmd(it, 'set_cover_position', {position:+e.target.value}); }
   if (e.target.id === 'rolloEnt' || e.target.id === 'heatEnt'){ it.entity = e.target.value || undefined; save(); rebuildItem(it); select(sel); }
@@ -910,6 +950,7 @@ function setTool(t){
 $('#v2d').onclick = () => setMode('2d');
 $('#btnEdit').onclick = () => setUse(false);
 $('#btnDone').onclick = () => setUse(true);
+$('#btnWx').onclick = () => select({kind:'weather'});
 $('#btnHome').onclick = () => fitPersp();
 $('#v3d').onclick = () => setMode('3d');
 $('#toolRoom').onclick = () => setTool(tool === 'room' ? 'select' : 'room');
@@ -1052,6 +1093,66 @@ function updateGlow(it, color){
   }
   sp.visible = true; sp.position.set(it.x, 0.03, it.z); sp.material.color.setHex(color);
 }
+/* ---------- Wetter: Außentemperatur und Vorhersage ---------- */
+const WX = {
+  'sunny':['☀️','sonnig'], 'clear-night':['🌙','klar'], 'partlycloudy':['⛅','teils bewölkt'], 'cloudy':['☁️','bewölkt'],
+  'rainy':['🌧️','Regen'], 'pouring':['🌧️','Starkregen'], 'lightning':['🌩️','Gewitter'], 'lightning-rainy':['⛈️','Gewitter mit Regen'],
+  'snowy':['❄️','Schnee'], 'snowy-rainy':['🌨️','Schneeregen'], 'hail':['🌨️','Hagel'], 'fog':['🌫️','Nebel'],
+  'windy':['💨','windig'], 'windy-variant':['💨','windig, bewölkt'], 'exceptional':['⚠️','Unwetter'],
+};
+let wxSub = null, wxKey = '', wxForecast = null, wxType = 'daily', wxLast = '';
+function weatherState(){
+  if (!HASS) return null;
+  const id = state.weather?.entity || Object.keys(HASS.states).find(k => k.startsWith('weather.'));
+  return id ? HASS.states[id] || null : null;
+}
+function ensureForecast(ws){
+  const key = ws ? ws.entity_id : '';
+  if (key === wxKey) return;
+  wxKey = key; wxForecast = null;
+  if (wxSub){ const old = wxSub; wxSub = null; Promise.resolve(old).then(u => typeof u === 'function' && u()).catch(() => {}); }
+  if (!ws) return;
+  const f = ws.attributes.supported_features || 0;
+  wxType = f & 1 ? 'daily' : f & 4 ? 'twice_daily' : f & 2 ? 'hourly' : null;
+  if (!wxType || !HASS.connection?.subscribeMessage){ wxForecast = ws.attributes.forecast || null; wxType = 'daily'; return; }
+  try {
+    wxSub = HASS.connection.subscribeMessage(ev => { wxForecast = ev.forecast || null; renderWeather(true); },
+      {type:'weather/subscribe_forecast', forecast_type:wxType, entity_id:ws.entity_id})
+      .catch(() => { wxForecast = ws.attributes.forecast || null; return null; });
+  } catch(e){ wxForecast = ws.attributes.forecast || null; }
+}
+function renderWeather(force){
+  const box = $('#wx');
+  const ws = weatherState(); ensureForecast(ws);
+  const outId = state.weather?.outdoor, outS = HASS && outId ? HASS.states[outId] : null;
+  let t = null, unit = '°C';
+  if (outS){ t = numOr(outS.state); unit = outS.attributes.unit_of_measurement || unit; }
+  else if (ws){ t = numOr(ws.attributes.temperature); unit = ws.attributes.temperature_unit || unit; }
+  if (!ws && !outS){ box.hidden = true; return; }
+  const sig = JSON.stringify([t, ws?.state, ws?.attributes.humidity, wxForecast?.slice(0,5)]);
+  if (!force && sig === wxLast) { box.hidden = false; return; }
+  wxLast = sig; box.hidden = false;
+  const [em, txt] = WX[ws?.state] || ['🌡️', ''];
+  $('#wxEm').textContent = em;
+  $('#wxT').textContent = fmtT(t, unit);
+  const hum = numOr(ws?.attributes.humidity), wind = numOr(ws?.attributes.wind_speed);
+  $('#wxC').innerHTML = [txt && esc(txt), hum != null && `Luftfeuchte ${fmt(hum,0)} %`, wind != null && `Wind ${fmt(wind,0)} ${esc(ws.attributes.wind_speed_unit || 'km/h')}`].filter(Boolean).join('<br>');
+  const fcBox = $('#wxFc');
+  const list = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5);
+  if (!list.length){ fcBox.hidden = true; return; }
+  const today = new Date().toDateString();
+  fcBox.innerHTML = list.map((f, i) => {
+    const d = new Date(f.datetime);
+    const lbl = wxType === 'hourly' ? `${d.getHours()} Uhr` : d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '');
+    const hi = numOr(f.temperature), lo = numOr(f.templow), pp = numOr(f.precipitation_probability);
+    return `<div title="${esc((WX[f.condition] || ['', f.condition])[1])}"><span class="d">${esc(lbl)}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span>
+      <span><span class="hi">${hi == null ? '–' : fmt(hi,0) + '°'}</span>${lo == null ? '' : ` <span class="lo">${fmt(lo,0)}°</span>`}</span>
+      ${pp ? `<span class="pr">💧${fmt(pp,0)} %</span>` : ''}</div>`;
+  }).join('');
+  fcBox.hidden = false;
+}
+setInterval(() => renderWeather(false), 2000);
+
 function updateRollos(){
   HASS = readHass();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set();
