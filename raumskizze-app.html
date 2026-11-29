@@ -173,7 +173,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
     <div id="wx" class="wx" hidden>
       <div class="wx-card wx-now" id="wxNow"><span class="em" id="wxEm" aria-hidden="true">🌡️</span>
-        <div class="t"><span class="lbl">Außen</span><b id="wxT">–</b></div><div class="c" id="wxC"></div></div>
+        <div class="t"><span class="lbl" id="wxSrc">Außen</span><b id="wxT">–</b></div><div class="c" id="wxC"></div></div>
       <div class="wx-card wx-fc" id="wxFc" hidden></div>
     </div>
     <div id="empty" class="empty" hidden><p>Noch kein Bild hinterlegt. Tippe oben rechts auf das Zahnrad und lade unter „Grundriss-Bild“ dein Bild hoch.</p></div>
@@ -722,8 +722,8 @@ function renderInspector(){
       ? `<div class="field"><label class="lbl" for="wxEnt">Wettervorhersage aus</label>
           <select id="wxEnt"><option value="">automatisch (${esc(wl[0]?.attributes.friendly_name || 'keine gefunden')})</option>${wl.map(x => opt(x, cur.entity)).join('')}</select></div>
         <div class="field"><label class="lbl" for="wxOut">Außentemperatur aus</label>
-          <select id="wxOut"><option value="">Wettervorhersage</option>${tl.map(x => opt(x, cur.outdoor)).join('')}</select></div>
-        <p class="note">Hast du einen eigenen Außenfühler, wähle ihn bei „Außentemperatur aus“. Er ist genauer als der Wetterdienst.</p>`
+          <select id="wxOut"><option value="">automatisch: ${esc(autoOutdoor() ? (HASS.states[autoOutdoor()].attributes.friendly_name || autoOutdoor()) : 'kein Außenfühler erkannt')}</option><option value="weather"${cur.outdoor==='weather'?' selected':''}>Wetterdienst</option>${tl.map(x => opt(x, cur.outdoor)).join('')}</select></div>
+        <p class="note">Automatisch wird ein Temperatursensor mit „Außen“, „Outdoor“, „Garten“, „Terrasse“ oder „Balkon“ im Namen verwendet. Wird deiner nicht erkannt, wähle ihn hier aus.</p>`
       : `<p class="note">Öffne den Raumplaner im Home-Assistant-Dashboard, dann kannst du hier Wetterdienst und Außenfühler wählen.</p>`;
   } else if (sel.kind === 'plan'){
     const p = state.plan; if (!p){ insp.hidden = true; return; }
@@ -1121,20 +1121,38 @@ function ensureForecast(ws){
       .catch(() => { wxForecast = ws.attributes.forecast || null; return null; });
   } catch(e){ wxForecast = ws.attributes.forecast || null; }
 }
+// Außenfühler automatisch finden: Temperatursensor mit „außen“, „outdoor“, „garten“ … im Namen
+function autoOutdoor(){
+  if (!HASS) return null;
+  const re = /au(ss|ß)en|outdoor|outside|exterior|draussen|draußen|terrasse|balkon|garten|garage.*au|nordseite|wetterstation/i;
+  const bad = /forecast|vorhersage|weather|openweather|met_no|accuweather|dewpoint|taupunkt|feels|gefuehlt|gefühlt|apparent|min|max/i;
+  const c = Object.values(HASS.states).filter(x => x.entity_id.startsWith('sensor.') && x.attributes.device_class === 'temperature'
+    && numOr(x.state) != null && (re.test(x.entity_id) || re.test(x.attributes.friendly_name || '')) && !bad.test(x.entity_id));
+  c.sort((a,b) => (/au(ss|ß)en/i.test(b.attributes.friendly_name || b.entity_id) ? 1 : 0) - (/au(ss|ß)en/i.test(a.attributes.friendly_name || a.entity_id) ? 1 : 0));
+  return c[0]?.entity_id || null;
+}
+function outdoorId(){
+  const o = state.weather?.outdoor;
+  if (o === 'weather') return null;
+  return o || autoOutdoor();
+}
 function renderWeather(force){
   const box = $('#wx');
   const ws = weatherState(); ensureForecast(ws);
-  const outId = state.weather?.outdoor, outS = HASS && outId ? HASS.states[outId] : null;
+  const outId = outdoorId(), outS = HASS && outId ? HASS.states[outId] : null;
   let t = null, unit = '°C';
   if (outS){ t = numOr(outS.state); unit = outS.attributes.unit_of_measurement || unit; }
   else if (ws){ t = numOr(ws.attributes.temperature); unit = ws.attributes.temperature_unit || unit; }
   if (!ws && !outS){ box.hidden = true; return; }
-  const sig = JSON.stringify([t, ws?.state, ws?.attributes.humidity, wxForecast?.slice(0,5)]);
+  const src = outS ? (outS.attributes.friendly_name || 'Außenfühler') : 'Wetterdienst';
+  const sig = JSON.stringify([t, src, ws?.state, ws?.attributes.humidity, wxForecast?.slice(0,5)]);
   if (!force && sig === wxLast) { box.hidden = false; return; }
   wxLast = sig; box.hidden = false;
   const [em, txt] = WX[ws?.state] || ['🌡️', ''];
   $('#wxEm').textContent = em;
   $('#wxT').textContent = fmtT(t, unit);
+  $('#wxSrc').textContent = outS ? 'Außen · Fühler' : 'Außen · Wetterdienst';
+  $('#wxNow').title = 'Quelle: ' + src;
   const hum = numOr(ws?.attributes.humidity), wind = numOr(ws?.attributes.wind_speed);
   $('#wxC').innerHTML = [txt && esc(txt), hum != null && `Luftfeuchte ${fmt(hum,0)} %`, wind != null && `Wind ${fmt(wind,0)} ${esc(ws.attributes.wind_speed_unit || 'km/h')}`].filter(Boolean).join('<br>');
   const fcBox = $('#wxFc');
