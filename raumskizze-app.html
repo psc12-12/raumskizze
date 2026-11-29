@@ -466,6 +466,7 @@ ground.rotation.x = -Math.PI/2; ground.position.y = -0.01;
 scene.add(ground);
 let grid = null;
 function applyTheme(){ invalidate();
+  if (typeof envMode !== 'undefined' && envMode){ return; }
   scene.background = new THREE.Color(css('--scene'));
   groundMat.color.set(css('--ground'));
   if (grid){ scene.remove(grid); grid.geometry.dispose(); }
@@ -734,12 +735,12 @@ function rebuildItem(it){ invalidate();
   if (old){ itemsG.remove(old); old.traverse(o => o.geometry && o.geometry.dispose()); }
   itemsG.add(buildItem(it));
 }
-function buildPlan(){ invalidate();
+function buildPlan(){ invalidate(); if (typeof updateEnv === 'function' && typeof envG !== 'undefined') setTimeout(() => updateEnv(false), 0);
   if (planMesh){ scene.remove(planMesh); planMesh.geometry.dispose(); planMesh = null; }
   const p = state.plan; if (!p) return;
   const h = p.width / p.aspect;
   planMesh = new THREE.Mesh(new THREE.PlaneGeometry(p.width, h),
-    new THREE.MeshBasicMaterial({map:tex(p.img), transparent:true, opacity:useMode ? 1 : (p.opacity ?? 0.6), depthWrite:false}));
+    new THREE.MeshBasicMaterial({map:tex(p.img), transparent:true, opacity:useMode ? 1 : (p.opacity ?? 0.6), depthWrite:false, fog:false}));
   planMesh.rotation.x = -Math.PI/2; planMesh.position.set(p.x ?? 0, 0.015, p.z ?? 0); planMesh.renderOrder = 2;
   scene.add(planMesh);
 }
@@ -1196,7 +1197,10 @@ function fitPersp(){
   const cx = (a+c)/2, cz = (b+d)/2, w = c-a, h = d-b;
   const vfov = persp.fov * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov/2) * persp.aspect);
   // Freier Bereich zwischen oberer Leiste und unteren Pillen
-  const H = stage.clientHeight || 1, top = useMode ? 64 : 0, bottom = useMode ? 64 : 0, free = Math.max(0.4, (H - top - bottom) / H);
+  const H = stage.clientHeight || 1, pvE = $('#pv'), vcE = $('#vac'), tbE = $('#topbar');
+  const top = useMode && tbE.offsetParent ? tbE.offsetHeight + 20 : 0;
+  const bottom = useMode ? 14 + (pvE.offsetParent ? pvE.offsetHeight + 8 : 0) + (vcE.offsetParent ? vcE.offsetHeight + 8 : 0) : 0;
+  const free = Math.max(0.4, (H - top - bottom) / H);
   const dist = 1.03 * Math.max((h/2) / Math.tan(vfov/2) / free, (w/2) / Math.tan(hfov/2)) + 0.3;
   const wpp = 2 * dist * Math.tan(vfov/2) / H;
   ctlP.target.set(cx, 0, cz - (top - bottom) / 2 * wpp);
@@ -1219,6 +1223,97 @@ function upperPoint(){
   if (mode === '2d' && stage.clientWidth <= 560) t.z -= (ortho.top - ortho.bottom) / ortho.zoom * 0.25;
   return t;
 }
+/* ---------- Umgebung rund um den Plan: Wald am Tag, dunkle Wolken in der Nacht ---------- */
+var envG = new THREE.Group(); scene.add(envG);
+var envMode = null, envKey = '', clouds = [];
+function isNight(){
+  const s = HASS?.states['sun.sun'];
+  if (s) return s.state === 'below_horizon';
+  const h = new Date().getHours(); return h < 7 || h >= 19;
+}
+function planRect(){
+  if (state.plan){ const p = state.plan, h = p.width / p.aspect; return [(p.x ?? 0) - p.width/2, (p.z ?? 0) - h/2, (p.x ?? 0) + p.width/2, (p.z ?? 0) + h/2]; }
+  if (state.rooms.length){ let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity; for (const r of state.rooms){ const n = norm(r); a=Math.min(a,n.a); b=Math.min(b,n.b); c=Math.max(c,n.c); d=Math.max(d,n.d); } return [a,b,c,d]; }
+  return [-5,-3,5,3];
+}
+function rng(seed){ return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+function canvasTex(size, draw){ const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+function clearEnv(){ while (envG.children.length){ const o = envG.children.pop(); o.traverse(x => { x.geometry?.dispose(); if (x.material){ x.material.map?.dispose(); x.material.dispose(); } }); } clouds = []; }
+function buildEnv(kind){
+  clearEnv(); envMode = kind;
+  const [a,b,c,d] = planRect(), cx = (a+c)/2, cz = (b+d)/2, span = Math.max(c-a, d-b), R = span * 2.2 + 18;
+  const outside = (x, z, m) => x < a - m || x > c + m || z < b - m || z > d + m;
+  const rand = rng(4711);
+  if (kind === 'day'){
+    scene.background = new THREE.Color('#a9cbe3'); scene.fog = new THREE.Fog('#a9cbe3', R * 0.9, R * 1.6);
+    const grass = canvasTex(512, (g, n) => { g.fillStyle = '#35592d'; g.fillRect(0,0,n,n);
+      for (let i = 0; i < 60; i++){ const x = Math.random()*n, y = Math.random()*n, r = 30 + Math.random()*80, gr = g.createRadialGradient(x,y,0,x,y,r);
+        gr.addColorStop(0, `hsla(${90 + Math.random()*30},40%,${24 + Math.random()*12}%,.5)`); gr.addColorStop(1, 'hsla(100,40%,30%,0)'); g.fillStyle = gr; g.fillRect(0,0,n,n); }
+      for (let i = 0; i < 9000; i++){ g.fillStyle = `hsla(${88 + Math.random()*35},${30 + Math.random()*25}%,${20 + Math.random()*20}%,.8)`; g.fillRect(Math.random()*n, Math.random()*n, 1, 1 + Math.random()*2); } });
+    grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(R / 6, R / 6); grass.anisotropy = 4;
+    const gm = new THREE.Mesh(new THREE.CircleGeometry(R * 1.2, 48), new THREE.MeshStandardMaterial({map:grass, roughness:1}));
+    gm.rotation.x = -Math.PI/2; gm.position.set(cx, -0.03, cz); envG.add(gm);
+    // Bäume als Instanzen: Stamm + zwei Kronen-Kegel
+    const N = 1600, trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.12, 1, 6), new THREE.MeshStandardMaterial({color:'#5a3d26', roughness:1}), N);
+    const crownG = new THREE.ConeGeometry(0.75, 1.9, 7), crownM = new THREE.MeshStandardMaterial({roughness:0.9, flatShading:true});
+    const crown = new THREE.InstancedMesh(crownG, crownM, N), crown2 = new THREE.InstancedMesh(new THREE.ConeGeometry(0.55, 1.4, 7), crownM, N);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+    let k = 0, tries = 0;
+    while (k < N && tries < N * 20){
+      tries++;
+      // dichter Wald rund ums Haus, nach außen lichter
+      const x = a - 24 + rand() * (c - a + 48), z = b - 24 + rand() * (d - b + 48);
+      if (!outside(x, z, 0.5 + rand() * 1.2)) continue;
+      // nahe am Haus kleinere Bäume, damit sie den Plan nicht verdecken
+      const d0 = Math.max(a - x, x - c, b - z, z - d, 0);
+      const s = (0.8 + rand() * 0.9) * Math.min(1, 0.3 + d0 / 5), h = 1.1 * s;
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0), rand() * 6.28);
+      m.compose(new THREE.Vector3(x, h * 0.5, z), q, new THREE.Vector3(s, h, s)); trunk.setMatrixAt(k, m);
+      m.compose(new THREE.Vector3(x, h + 0.75 * s, z), q, new THREE.Vector3(s, s, s)); crown.setMatrixAt(k, m);
+      m.compose(new THREE.Vector3(x, h + 1.55 * s, z), q, new THREE.Vector3(s, s, s)); crown2.setMatrixAt(k, m);
+      col.setHSL(0.27 + rand() * 0.08, 0.5 + rand() * 0.2, 0.14 + rand() * 0.1); crown.setColorAt(k, col);
+      col.offsetHSL(0, 0, 0.05); crown2.setColorAt(k, col);
+      k++;
+    }
+    for (const im of [trunk, crown, crown2]){ im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; envG.add(im); }
+  } else if (kind === 'night'){
+    scene.background = new THREE.Color('#070b12'); scene.fog = new THREE.Fog('#070b12', R * 0.8, R * 1.5);
+    const gm = new THREE.Mesh(new THREE.CircleGeometry(R * 1.2, 48), new THREE.MeshBasicMaterial({color:'#0b1119'}));
+    gm.rotation.x = -Math.PI/2; gm.position.set(cx, -0.03, cz); envG.add(gm);
+    const tex = canvasTex(256, (g, n) => { for (let i = 0; i < 22; i++){ const x = n*(0.18 + Math.random()*0.64), y = n*(0.3 + Math.random()*0.4), r = n*(0.1 + Math.random()*0.17);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.8)'); gr.addColorStop(0.6, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0,0,n,n); } });
+    for (let i = 0; i < 260; i++){
+      const x = a - 22 + rand() * (c - a + 44), z = b - 22 + rand() * (d - b + 44);
+      if (!outside(x, z, 0.4)) continue;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, color:new THREE.Color().setHSL(0.61, 0.25, 0.07 + rand() * 0.07), transparent:true, opacity:0.8, depthWrite:false, fog:true}));
+      const s = 3 + rand() * 6; sp.scale.set(s * 1.7, s, 1); sp.position.set(x, 0.3 + rand() * 1.8, z);
+      sp.userData.vx = 0.08 + rand() * 0.18; sp.userData.x0 = a - 22; sp.userData.x1 = c + 22; sp.userData.rect = [a,b,c,d];
+      envG.add(sp); clouds.push(sp);
+    }
+  } else {
+    applyTheme();
+  }
+  ground.visible = !kind; if (grid) grid.visible = !kind;
+  if (!kind) scene.fog = null;
+  invalidate();
+}
+// Wolken ziehen langsam vorbei und meiden dabei das Haus
+function moveClouds(dt){
+  for (const sp of clouds){
+    sp.position.x += sp.userData.vx * dt;
+    if (sp.position.x > sp.userData.x1) sp.position.x = sp.userData.x0;
+    const [a,b,c,d] = sp.userData.rect, over = sp.position.x > a - 0.5 && sp.position.x < c + 0.5 && sp.position.z > b - 0.5 && sp.position.z < d + 0.5;
+    sp.material.opacity += ((over ? 0 : 0.8) - sp.material.opacity) * Math.min(1, dt * 2);
+  }
+}
+function updateEnv(force){
+  const kind = useMode ? (isNight() ? 'night' : 'day') : null;
+  const key = kind + JSON.stringify(planRect());
+  if (!force && key === envKey) return;
+  envKey = key; buildEnv(kind);
+}
+setInterval(() => updateEnv(false), 60e3);
+
 function setUse(v){ invalidate();
   sun.castShadow = !v;
   useMode = v;
@@ -1229,6 +1324,7 @@ function setUse(v){ invalidate();
   for (const g of itemsG.children){ const t = findItem(g.userData.id)?.type; g.visible = !(v && (t === 'rollo' || t === 'bild' || t === 'heizung' || t === 'sauger')); }
   if (v){ setTool('select'); setMode('3d'); fitPersp(); }
   else { ctlO.minZoom = 0.35; setMode('2d'); fitView(); ctlO.minZoom = 0.35; }
+  updateEnv(true);
   $('#empty').hidden = !(v && !state.plan);
   updateHint();
 }
@@ -1379,7 +1475,7 @@ function updateGlow(it, color){
   let sp = glows.get(it.id);
   if (color == null){ if (sp && sp.visible){ sp.visible = false; invalidate(); } return; }
   if (!sp){
-    sp = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
+    sp = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false}));
     sp.rotation.x = -Math.PI/2; sp.renderOrder = 4; glowG.add(sp); glows.set(it.id, sp);
   }
   if (!sp.visible || sp.position.x !== it.x || sp.position.z !== it.z || sp.material.color.getHex() !== color) invalidate();
@@ -2045,22 +2141,21 @@ let wdrag = null;
 function layoutWidgets(){
   const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
   const width = Math.max(220, Math.min(420, W - 32 - 56));
-  $('#pv').classList.add('pill'); $('#vac').classList.add('pill');
+  $('#pv').classList.remove('pill'); $('#vac').classList.add('pill');
   $('#topbar').classList.toggle('open', wxOpen);
   let y = 12, bx = 16;
   const tbH = $('#topbar').hidden ? 0 : $('#topbar').offsetHeight + 8;
   for (const id of WIDGETS){
     const el = $('#' + id); if (!el || el.hidden) continue;
-    const pill = id === 'topbar' || id === 'pv' || id === 'vac';
+    const pill = id === 'topbar' || id === 'vac';
     el.style.width = pill ? 'auto' : width + 'px';
     if (wdrag?.el === el){ continue; }
     const p = state.wpos?.[id];
     let x = 16, yy;
-    if (id === 'pv' || id === 'vac'){
-      // unten nebeneinander, bei Platzmangel übereinander
-      if (bx > 16 && bx + el.offsetWidth > W - 16){ bx = 16; }
-      x = bx; yy = H - el.offsetHeight - 14 - (bx === 16 && id === 'vac' && $('#pv').offsetParent ? $('#pv').offsetHeight + 8 : 0);
-      if (!p) bx += el.offsetWidth + 8;
+    if (id === 'pv'){ yy = H - el.offsetHeight - 14; }
+    else if (id === 'vac'){
+      // Staubsauger-Pille über der Solar-Kachel (oder ganz unten, wenn keine Solar-Kachel da ist)
+      const pv = $('#pv'); yy = H - el.offsetHeight - 14 - (pv.offsetParent ? pv.offsetHeight + 8 : 0);
     } else if (id === 'topbar'){ yy = 12; }
     else { yy = y + tbH; if (!p) y += el.offsetHeight + 8; }
     if (p){ x = p.fx * W; yy = p.fy * H; }
@@ -2405,12 +2500,14 @@ function updateRollos(){
 ctlP.addEventListener('change', invalidate); ctlO.addEventListener('change', invalidate);
 for (const ev of ['pointerdown', 'pointermove', 'wheel']) stage.addEventListener(ev, invalidate, {passive:true});
 window.addEventListener('pointermove', () => { if (drag || wdrag) invalidate(); }, {passive:true});
-let lastUi = 0, lastFull = 0;
+let lastUi = 0, lastFull = 0, lastCloud = 0;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.__renders = () => renderer.info.render.frame;
 function frame(t){
   requestAnimationFrame(frame);
   if (document.hidden) return;
   if (ctl().update()) dirty = true;               // Nachlaufen beim Drehen/Zoomen
+  if (envMode === 'night' && clouds.length && !reduceMotion && t - lastCloud > 150){ moveClouds(Math.min(0.5, (t - lastCloud) / 1000)); lastCloud = t; dirty = true; }
   if (dirty || t - lastUi > 500){ updateRollos(); lastUi = t; }
   if (dirty || t - lastFull > 1000){
     dirty = false; lastFull = t;
