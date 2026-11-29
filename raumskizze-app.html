@@ -2163,16 +2163,12 @@ setInterval(renderPv, 2000);
 setTimeout(renderPv, 1200);
 
 /* ---------- Kameras (Tapo Control u. a.) ---------- */
+// Alle Kameras (Tapo, Hikvision, ONVIF, …); bei Haupt-/Nebenstream nur den Hauptstream
+const SUB_RE = /(_sd|_sub|_substream|_sub_stream|_low|_minor|_ext|_mjpeg|_snapshot|_fluent)$/i;
 function camList(){
-  if (!HASS) return [];
-  const ents = HASS.entities || {};
-  let c = Object.keys(HASS.states).filter(k => k.startsWith('camera.'));
-  const tapo = c.filter(k => ents[k]?.platform === 'tapo_control');
-  if (tapo.length) c = tapo;
-  c = c.filter(k => !/_map(_\d+)?$/.test(k) && ents[k]?.platform !== 'dreame_vacuum');
-  const all = new Set(c);
-  c = c.filter(k => !(/_sd$/.test(k) && all.has(k.replace(/_sd$/, '_hd'))));
-  return c.sort();
+  const all = camListAll(), set = new Set(all);
+  const mainOf = k => [k.replace(SUB_RE, '_hd'), k.replace(SUB_RE, ''), k.replace(SUB_RE, '_main'), k.replace(SUB_RE, '_mainstream'), k.replace(SUB_RE, '_main_stream')];
+  return all.filter(k => !(SUB_RE.test(k) && mainOf(k).some(m => m !== k && set.has(m))));
 }
 function camListAll(){
   if (!HASS) return [];
@@ -2187,7 +2183,7 @@ function camFor(slot){
   if (slot === 0) return free[0] || null;
   return (ok(cfg[0]) ? free[0] : free[1]) || null;
 }
-const camName = id => (HASS?.states[id]?.attributes.friendly_name || id).replace(/\s*(HD|SD|Stream|Kamera)\s*$/i, '');
+const camName = id => (HASS?.states[id]?.attributes.friendly_name || id).replace(/\s+(HD|SD|Stream|Kamera|Mainstream|Main stream|Hauptstream)$/i, '');
 function updateCamTiles(){
   ['cam1', 'cam2'].forEach((id, slot) => {
     const el = $('#' + id), ent = camFor(slot);
@@ -2258,6 +2254,8 @@ function camCtlHtml(ent){
   if (!L.length) return '<p class="note">Zu dieser Kamera wurden keine weiteren Funktionen gefunden.</p>';
   const ptz = {}; for (const e of L) if (e.dom === 'button') for (const [k, re] of Object.entries(PTZ_RE)) if (!ptz[k] && (re.test(e.id) || re.test(e.name))) ptz[k] = e.id;
   const ptzIds = new Set(Object.values(ptz));
+  const onvif = HASS.entities?.[ent]?.platform === 'onvif';
+  if (!Object.keys(ptz).length && onvif) for (const k of ['up', 'down', 'left', 'right']) ptz[k] = 'onvif:' + k;
   const g = d => L.filter(e => d.includes(e.dom) && !ptzIds.has(e.id));
   let h = '';
   if (Object.keys(ptz).length){
@@ -2297,7 +2295,14 @@ function haCall(domain, service, data){
 function camAction(act, b){
   const ent = b.dataset.ent;
   if (act === 'cam-toggle'){ const dom = ent.split('.')[0]; haCall(dom, 'toggle', {entity_id:ent}); b.classList.toggle('on'); }
-  if (act === 'cam-press'){ haCall('button', 'press', {entity_id:ent}); }
+  if (act === 'cam-press'){
+    if (ent.startsWith('onvif:')){
+      const dir = ent.slice(6), cam = camFor(sel.slot);
+      const data = {entity_id:cam, move_mode:'ContinuousMove', continuous_duration:0.5, speed:0.5};
+      if (dir === 'up' || dir === 'down') data.tilt = dir === 'up' ? 'UP' : 'DOWN'; else data.pan = dir === 'left' ? 'LEFT' : 'RIGHT';
+      haCall('onvif', 'ptz', data);
+    } else haCall('button', 'press', {entity_id:ent});
+  }
   if (act === 'cam-snd'){ const v = $('#camVid'); v.muted = !v.muted; if (!v.muted) v.play().catch(() => {}); setSndBtn(); }
   if (act === 'cam-talk'){ setTalk(!camTalkOn); }
   if (act === 'cam-full'){ const v = $('#camImg').hidden ? $('#camVid') : $('#camImg'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); }
@@ -2385,7 +2390,7 @@ async function startLive(ent){
         const tr = pc.getTransceivers().find(t => t.sender?.track?.kind === 'audio');
         const canTalk = tr && ['sendrecv', 'sendonly'].includes(tr.currentDirection);
         if (camMic && canTalk){ setTalk(true); talkInfo('Sprechen ist eingeschaltet. Tippe auf „Sprechen an“, um das Mikrofon stummzuschalten.'); }
-        else if (camMic){ camTalkReason = 'Die Kamera nimmt über diesen Weg keinen Ton an (Gegensprechen braucht go2rtc mit „tapo://“).'; setTalk(false); talkInfo(camTalkReason); }
+        else if (camMic){ camTalkReason = 'Die Kamera nimmt über diesen Weg keinen Ton an. Gegensprechen braucht go2rtc mit „tapo://“ (Tapo) bzw. „isapi://“ (Hikvision).'; setTalk(false); talkInfo(camTalkReason); }
         else talkInfo(camTalkReason);
       }
       if (s === 'failed') camFallback(ent, 'WebRTC fehlgeschlagen');
