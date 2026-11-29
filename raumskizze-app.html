@@ -2174,6 +2174,11 @@ function camList(){
   c = c.filter(k => !(/_sd$/.test(k) && all.has(k.replace(/_sd$/, '_hd'))));
   return c.sort();
 }
+function camListAll(){
+  if (!HASS) return [];
+  const ents = HASS.entities || {};
+  return Object.keys(HASS.states).filter(k => k.startsWith('camera.') && ents[k]?.platform !== 'dreame_vacuum' && !/_map(_\d+)?$/.test(k)).sort();
+}
 function camFor(slot){
   const cfg = state.cams || [], ok = x => x && HASS?.states[x];
   if (ok(cfg[slot])) return cfg[slot];
@@ -2186,7 +2191,15 @@ const camName = id => (HASS?.states[id]?.attributes.friendly_name || id).replace
 function updateCamTiles(){
   ['cam1', 'cam2'].forEach((id, slot) => {
     const el = $('#' + id), ent = camFor(slot);
-    if (!ent){ el.hidden = true; return; }
+    if (!ent){
+      el.hidden = !camListAll().length;
+      el.querySelector('img').removeAttribute('src');
+      el.querySelector('.cname').textContent = '';
+      el.querySelector('.clive').style.display = 'none';
+      el.querySelector('.cmsg').textContent = '＋ Kamera wählen';
+      el.setAttribute('aria-label', 'Kamera für dieses Feld wählen');
+      return;
+    }
     el.hidden = false;
     const st = HASS.states[ent], pic = st.attributes.entity_picture;
     el.querySelector('.cname').textContent = camName(ent);
@@ -2264,8 +2277,10 @@ function camCtlHtml(ent){
   return h;
 }
 function camPanelHtml(slot){
-  const ent = camFor(slot), list = camList();
-  if (!ent) return `<div class="ih"><h2>Kamera</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><p class="note">Keine Kamera in Home Assistant gefunden.</p>`;
+  const ent = camFor(slot), list = camListAll();
+  const pick = list.length ? `<div class="field"><label class="lbl" for="camPick">Kamera in diesem Feld</label><select id="camPick">${ent ? '' : '<option value="">– bitte wählen –</option>'}${list.map(k => `<option value="${esc(k)}"${k === ent ? ' selected' : ''}>${esc(camName(k))} (${esc(k)})</option>`).join('')}</select></div>` : '';
+  if (!ent) return `<div class="ih"><h2>Kamera wählen</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+    ${list.length ? `<p class="note">Für dieses Feld wurde keine weitere Kamera automatisch gefunden. Wähle hier eine aus. Du kannst auch dieselbe Kamera wie im anderen Feld nehmen, zum Beispiel den SD-Stream.</p>${pick}` : '<p class="note">Keine Kamera in Home Assistant gefunden.</p>'}`;
   return `<div class="ih"><h2>${esc(camName(ent))}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
     <div class="cam-live"><video id="camVid" playsinline autoplay></video><img id="camImg" alt="" hidden><span class="cam-st" id="camSt">Verbinde …</span></div>
     <div class="row"><button class="btn snd on" data-act="cam-snd" id="camSnd" aria-pressed="true">🔊 Ton an</button>
@@ -2273,7 +2288,7 @@ function camPanelHtml(slot){
       <button class="btn" data-act="cam-full">⛶ Vollbild</button></div>
     <p class="note" id="camTalkInfo"></p>
     <div class="cam-ctl" id="camCtl">${camCtlHtml(ent)}</div>
-    ${list.length > 1 ? `<div class="field"><label class="lbl" for="camPick">Kamera in diesem Feld</label><select id="camPick">${list.map(k => `<option value="${esc(k)}"${k === ent ? ' selected' : ''}>${esc(camName(k))}</option>`).join('')}</select></div>` : ''}`;
+    ${pick}`;
 }
 function haCall(domain, service, data){
   try { const r = HASS.callService(domain, service, data); if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen'))); }
@@ -2290,6 +2305,7 @@ function camAction(act, b){
 insp.addEventListener('change', e => {
   if (sel?.kind !== 'camera') return;
   const t = e.target;
+  if (t.id === 'camPick' && !t.value) return;
   if (t.id === 'camPick'){ state.cams = [...(state.cams || [null, null])]; state.cams[sel.slot] = t.value; save(); updateCamTiles(); stopLive(); select({kind:'camera', slot:sel.slot}); }
   if (t.dataset.camSelect) haCall('select', 'select_option', {entity_id:t.dataset.camSelect, option:t.value});
   if (t.dataset.camNumber) haCall('number', 'set_value', {entity_id:t.dataset.camNumber, value:+t.value});
