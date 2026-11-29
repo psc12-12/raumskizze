@@ -77,7 +77,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #insp{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(var(--catH,110px) + 12px);width:290px;
   background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;
   box-shadow:0 10px 30px rgba(0,0,0,.12)}
-@media (max-width:560px){ #insp{left:max(16px,env(safe-area-inset-left,0px));width:auto} }
+@media (max-width:560px){ #insp{left:max(16px,env(safe-area-inset-left,0px));width:auto;max-height:40%;overflow-y:auto;padding:12px;gap:10px} }
+.app.dragging #insp{opacity:0;pointer-events:none}
+.app:not(.use) .hint{display:none}
 .ih{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .ih h2{margin:0;font-family:var(--f-display);font-size:16px;font-weight:700}
 .ih small{color:var(--muted);font-variant-numeric:tabular-nums}
@@ -104,7 +106,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .gear.home{top:calc(64px + env(safe-area-inset-top,0px))}
 .app.use .bar,.app.use .catalog,.app.use .hint,.app.use .rlabel:not(.rl){display:none!important}
 .app.use #insp{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-.rlabel.rl{pointer-events:auto;cursor:pointer}
+.rlabel.rl{pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.app:not(.use) .rlabel.rl{font-size:13px;padding:7px 11px;border-radius:999px;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:grab}
+.app:not(.use) .rlabel.rl::before{content:"✥ ";color:#0f7c8c}
+.rlabel.rl.sel{background:#0f7c8c!important;color:#fff!important;border-color:#0f7c8c}
 .app.use .rlabel.rl{font-size:13px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 3px 10px rgba(0,0,0,.25)}
 .empty{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:15px;line-height:1.5;pointer-events:none}
 .empty p{max-width:30ch;margin:0}
@@ -689,12 +694,13 @@ function onDown(e){
   }
   drag = {type:'tap', sx:e.clientX, sy:e.clientY, pid:e.pointerId};
 }
-canvas.addEventListener('pointermove', e => {
+window.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.pid) return;
   if (drag.type === 'item'){
     setRay(e); const p = floorPoint(); if (!p) return;
     drag.it.x = snap(p.x + drag.off.x); drag.it.z = snap(p.z + drag.off.z);
     drag.obj.position.set(drag.it.x, 0, drag.it.z); drag.moved = true; refreshHelper();
+    $('#app').classList.add('dragging');
   } else if (drag.type === 'room'){
     setRay(e); const p = floorPoint(); if (!p) return;
     drag.b.set(snap(p.x,0.1), 0, snap(p.z,0.1)); showPreview(drag.a, drag.b, e);
@@ -704,8 +710,10 @@ function endPointer(e){
   downs.delete(e.pointerId);
   if (!drag || e.pointerId !== drag.pid) return;
   const d = drag; drag = null;
+  $('#app').classList.remove('dragging');
   if (d.type === 'item'){
-    if (d.moved && d.it.type === 'rollo' && snapToWall(d.it)){ rebuildItem(d.it); refreshHelper(); }
+    setTimeout(() => revealItem(d.it), 0);
+    if (d.moved && d.it.type === 'rollo' && !state.plan && snapToWall(d.it)){ rebuildItem(d.it); refreshHelper(); }
     if (d.moved) save();
   }
   if (d.type === 'room'){
@@ -782,6 +790,20 @@ function fitPersp(){
   ctlP.maxDistance = Math.max(45, dist * 2.5);
   ctlP.update();
 }
+// Auf dem Handy verdeckt das Einstellungsfeld die untere Hälfte: ausgewähltes Teil nach oben holen
+function revealItem(it){
+  if (useMode || mode !== '2d' || !it || stage.clientWidth > 560) return;
+  tmpV.set(it.x, 0, it.z).project(ortho);
+  if ((1 - tmpV.y) / 2 < 0.42) return;
+  const viewH = (ortho.top - ortho.bottom) / ortho.zoom;
+  ctlO.target.set(it.x, 0, it.z + viewH * 0.27);
+  ortho.position.set(ctlO.target.x, 40, ctlO.target.z + 0.0001);
+}
+function upperPoint(){
+  const t = ctl().target.clone();
+  if (mode === '2d' && stage.clientWidth <= 560) t.z -= (ortho.top - ortho.bottom) / ortho.zoom * 0.25;
+  return t;
+}
 function setUse(v){
   useMode = v;
   $('#app').classList.toggle('use', v);
@@ -790,7 +812,7 @@ function setUse(v){
   select(null);
   for (const g of itemsG.children) g.visible = !(v && findItem(g.userData.id)?.type === 'rollo');
   if (v){ setTool('select'); setMode('3d'); fitPersp(); }
-  else ctlO.minZoom = 0.35;
+  else { ctlO.minZoom = 0.35; setMode('2d'); fitView(); ctlO.minZoom = 0.35; }
   $('#empty').hidden = !(v && !state.plan);
   updateHint();
 }
@@ -857,7 +879,7 @@ $('#filePic').onchange = async e => {
     const existing = picTarget && findItem(picTarget);
     if (existing){ existing.img = url; existing.h = existing.w / aspect; rebuildItem(existing); select({kind:'item', id:existing.id}); }
     else {
-      const w = aspect >= 1 ? 1.0 : 0.7; const t = ctl().target;
+      const w = aspect >= 1 ? 1.0 : 0.7; const t = upperPoint();
       const it = {id:uid(), type:'bild', x:snap(t.x), z:snap(t.z), rot:0, color:'#2b2b2b', w, h:w/aspect, img:url};
       state.items.push(it); itemsG.add(buildItem(it)); select({kind:'item', id:it.id});
       toast('Bild platziert. Ziehe es an eine Wand und drehe es passend.');
@@ -876,9 +898,9 @@ catalog.addEventListener('click', e => {
   const type = b.dataset.type;
   if (tool === 'room') setTool('select');
   if (type === 'bild'){ picTarget = null; $('#filePic').click(); return; }
-  const t = ctl().target, tt = T[type];
+  const t = upperPoint(), tt = T[type];
   const it = {id:uid(), type, x:snap(t.x), z:snap(t.z), rot:0, color:tt.color};
-  if (type === 'rollo'){ snapToWall(it); if (HASS) toast('Ziehe das Rollo an seine Wand und wähle rechts das passende Rollo aus Home Assistant.'); }
+  if (type === 'rollo'){ if (!state.plan) snapToWall(it); toast('Zieh das Schild mit dem Finger an die richtige Stelle und wähle dann das Rollo aus Home Assistant.'); }
   state.items.push(it); itemsG.add(buildItem(it)); save(); select({kind:'item', id:it.id});
 });
 new ResizeObserver(() => stage.style.setProperty('--catH', catalog.offsetHeight + 'px')).observe(catalog);
@@ -931,15 +953,27 @@ function updateRollos(){
   HASS = readHass();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set();
   for (const g of itemsG.children){
-    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || (it.type === 'bild' && it.entity))) continue;
+    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || (it.type === 'bild' && (it.entity || !useMode)))) continue;
     seen.add(it.id);
     const pos = rolloPos(it);
     if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; }
     let el = rolloLabels.get(it.id);
     if (!el){ el = document.createElement('button'); el.type = 'button'; el.className = 'rlabel rl'; const id = it.id;
-      el.addEventListener('click', () => select({kind:'item', id})); labelsEl.appendChild(el); rolloLabels.set(it.id, el); }
+      el.addEventListener('click', () => { select({kind:'item', id}); revealItem(findItem(id)); });
+      el.addEventListener('pointerdown', ev => {
+        if (useMode || tool !== 'select') return;
+        ev.preventDefault();
+        const item = findItem(id), obj = itemsG.children.find(g => g.userData.id === id); if (!item || !obj) return;
+        setRay(ev); const p = floorPoint();
+        if (sel?.id !== id) select({kind:'item', id});
+        downs.add(ev.pointerId);
+        drag = {type:'item', it:item, obj, off:p ? new THREE.Vector3(item.x - p.x, 0, item.z - p.z) : new THREE.Vector3(), pid:ev.pointerId, moved:false};
+        ctl().enabled = false; try { el.setPointerCapture(ev.pointerId); } catch(e){}
+      });
+      labelsEl.appendChild(el); rolloLabels.set(it.id, el); }
     const name = coverObj(it)?.attributes.friendly_name;
-    const txt = name ? `${name} · ${pos} %` : it.entity ? `${it.entity} · ?` : `Rollo · ${pos} %`;
+    const txt = name ? `${name} · ${pos} %` : it.entity ? `${it.entity} · ?` : HASS ? `${T[it.type].name} · nicht zugeordnet` : `Rollo · ${pos} %`;
+    el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
     if (el.textContent !== txt) el.textContent = txt;
     el.classList.toggle('off', !coverObj(it));
     tmpV.set(it.x, it.type === 'bild' ? 1.5 + it.h/2 + 0.25 : (mode === '3d' && !useMode ? RY0 + RH + 0.35 : 0.1), it.z).project(cam());
