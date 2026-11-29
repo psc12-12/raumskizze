@@ -156,6 +156,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app.use .rl.vdock .ic{background:#fff;color:#2b3136;border-radius:50%}
 .app.use .rl.vclean .ic{background:#22a95a;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(40,200,110,.9),0 0 24px 8px rgba(40,200,110,.45)}
 .app.use .rl.vret .ic{background:#f0b323;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(245,185,40,.9),0 0 24px 8px rgba(245,185,40,.45)}
+.app.use .rl.bot .ic{width:26px;height:26px;border-radius:50%;background:#22a95a;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(40,200,110,.9)}
+.app.use .rl.bot .ic svg{width:16px;height:16px}
+.rlabel.rl.calpt{background:#d63b2f!important;color:#fff!important;border-color:#d63b2f!important}
 .app.use .rl.verr .ic{background:#d63b2f;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(230,60,45,.9)}
 .app.use .rl.vclean .ic svg,.app.use .rl.vret .ic svg{animation:vspin 2.4s linear infinite}
 @keyframes vspin{to{transform:rotate(360deg)}}
@@ -243,6 +246,7 @@ const T = {
   teppich: {name:'Teppich',        w:2.0, d:1.4,  color:'#c4664f', icon:'<rect x="4" y="5" width="32" height="20"/><rect class="a" x="9" y="9" width="22" height="12"/>'},
   pflanze: {name:'Pflanze',        w:0.5, d:0.5,  color:'#4f8a4c', icon:'<circle cx="20" cy="15" r="10"/><path class="a" d="M20 7v16M13 12l7 4 7-4"/>'},
   lampe:   {name:'Stehlampe',      w:0.4, d:0.4,  color:'#e9d8b4', icon:'<circle cx="20" cy="15" r="9"/><circle class="a" cx="20" cy="15" r="3"/>'},
+  calpt:   {name:'Sauger steht hier', w:0.24, d:0.24, color:'#d63b2f', icon:''},
   sauger:  {name:'Staubsauger',    w:0.35,d:0.35, color:'#3a3f44', icon:'<circle cx="20" cy="15" r="11"/><circle class="a" cx="20" cy="15" r="3.5"/><path class="a" d="M13 8.5h14"/>'},
   heizung: {name:'Heizkörper',     w:0.8, d:0.1,  color:'#f1f1ee', icon:'<rect x="5" y="8" width="30" height="15" rx="2"/><path class="a" d="M11 8v15M17 8v15M23 8v15M29 8v15"/>'},
   rollo:   {name:'Rollo',          w:1.2, d:0.12, color:'#d9dcdf', icon:'<rect x="6" y="4" width="28" height="22"/><path class="a" d="M6 9h28M6 13h28M6 17h28"/>'},
@@ -414,6 +418,7 @@ const BUILD = {
     const sh = cyl(0.12,0.22,0.3,mat(it.color,{emissive:new THREE.Color(it.color),emissiveIntensity:0.35,side:THREE.DoubleSide}),0,1.58,0,28);
     sh.geometry = new THREE.CylinderGeometry(0.12,0.22,0.3,28,1,true); g.add(sh);
     const pl = new THREE.PointLight(0xffd9a0, 1.2, 4, 2); pl.position.set(0,1.5,0); g.add(pl); },
+  calpt(g,it){ const m = new THREE.Mesh(new THREE.ConeGeometry(0.12,0.35,20), mat('#d63b2f')); m.rotation.x = Math.PI; m.position.y = 0.2; g.add(m); },
   sauger(g,it){ const c = mat(it.color, {roughness:0.4});
     g.add(cyl(0.17,0.17,0.08,c,0,0.05,0,32));
     g.add(cyl(0.05,0.05,0.03,mat('#1b1e21'),0,0.105,-0.03,20));
@@ -702,6 +707,12 @@ function renderInspector(){
   if (sel.kind === 'item'){
     const it = findItem(sel.id); if (!it){ insp.hidden = true; return; }
     const t = T[it.type], dm = dims(it);
+    if (it.type === 'calpt'){
+      insp.innerHTML = `<div class="ih"><h2>Sauger steht hier</h2><button class="ix" data-act="cal-cancel" aria-label="Abbrechen">×</button></div>
+        <p class="note">Zieh das rote Schild genau an die Stelle auf deinem Bild, an der der Sauger gerade steht. Dann tippe auf „Übernehmen“.</p>
+        <div class="row"><button class="btn on" data-act="cal-apply">✓ Übernehmen</button><button class="btn" data-act="cal-cancel">Abbrechen</button></div>`;
+      insp.hidden = false; return;
+    }
     if (useMode && it.type === 'heizung'){
       const h = heatInfo(it);
       insp.innerHTML = `<div class="ih"><h2>${esc(h?.name || (it.entity ? it.entity : 'Heizkörper (nicht zugeordnet)'))}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
@@ -729,6 +740,17 @@ function renderInspector(){
       html += `<p class="note">Setz das Symbol auf die Ladestation. Auf der Startseite zeigt es, was der Staubsauger gerade macht, und öffnet beim Antippen alle Optionen.</p>`;
       if (vl.length > 1) html += `<div class="field"><label class="lbl" for="saugEnt">Staubsauger</label><select id="saugEnt"><option value="">automatisch</option>${vl.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id===it.entity?' selected':''}>${esc(x.attributes.friendly_name || x.entity_id)}</option>`).join('')}</select></div>`;
       else if (!vl.length) html += `<p class="note">${HASS ? 'In Home Assistant wurde kein Staubsauger gefunden.' : 'Öffne den Raumplaner im Home-Assistant-Dashboard.'}</p>`;
+      const vv = HASS ? (it.entity && HASS.states[it.entity]) || vacState() : null, camE = vacCam(vv);
+      html += `<div class="field"><span class="lbl">Live-Position</span>`;
+      if (!camE) html += `<p class="note">Keine Karte mit Sauger-Position gefunden. Erwartet wird eine Kamera wie <b>camera.${esc(vv ? vv.entity_id.split('.')[1] : 'sauger')}_map</b> mit dem Attribut „vacuum_position“.</p>`;
+      else if (it.cal) html += `<p class="note">✓ Kalibriert mit ${esc(camE.entity_id)}. Der Sauger fährt auf der Startseite live mit. Fährt er spiegelverkehrt, tippe auf „Richtung spiegeln“.</p>
+          <div class="row"><button class="btn" data-act="cal-mirror">⇋ Richtung spiegeln</button><button class="btn" data-act="cal-reset">Neu kalibrieren</button></div>`;
+      else html += `<p class="note">Einmalig nötig, damit die Sauger-Position zu deinem Bild passt:<br>
+          1. Dieses Schild liegt genau auf der Ladestation.<br>
+          2. Der Sauger steht gerade woanders, zum Beispiel pausiert in einem Raum.<br>
+          3. Tippe auf „Position markieren“ und zieh das rote Schild dorthin, wo der Sauger gerade steht.</p>
+          <div class="row"><button class="btn" data-act="cal-mark">Position markieren</button></div>`;
+      html += `</div>`;
     } else if (it.type === 'heizung'){
       const list = haHeatEntities();
       html += `<div class="ih"><span class="ha${HASS ? ' on' : ''}">${HASS ? 'Mit Home Assistant verbunden' : 'Vorschau ohne Home Assistant'}</span></div>`;
@@ -795,6 +817,33 @@ insp.addEventListener('click', e => {
     if (act === 'pic'){ picTarget = it.id; $('#filePic').click(); return; }
     if (act === 'ht-up'){ heatCmd(it, 1); return; }
     if (act === 'ht-down'){ heatCmd(it, -1); return; }
+    if (act === 'cal-mark'){
+      const v = HASS ? (it.entity && HASS.states[it.entity]) || vacState() : null, c = vacCam(v);
+      const vp = c?.attributes.vacuum_position, cp = c?.attributes.charger_position;
+      if (!vp || !cp){ toast('Die Karte liefert keine Sauger- oder Stationsposition.'); return; }
+      if (Math.hypot(vp.x - cp.x, vp.y - cp.y) < 600){ toast('Der Sauger steht noch an der Station. Fahr ihn erst in einen Raum und pausiere ihn dort.'); return; }
+      state.items = state.items.filter(i => i.type !== 'calpt');
+      const t = upperPoint();
+      const m = {id:uid(), type:'calpt', x:snap(t.x), z:snap(t.z), rot:0, color:'#d63b2f', for:it.id};
+      state.items.push(m); buildItems(); select({kind:'item', id:m.id}); revealItem(m);
+      toast('Zieh das rote Schild dorthin, wo der Sauger gerade steht.');
+      return;
+    }
+    if (act === 'cal-apply' || act === 'cal-cancel'){
+      const sg = findItem(it.for);
+      state.items = state.items.filter(i => i !== it);
+      if (act === 'cal-apply' && sg){
+        const v = HASS ? (sg.entity && HASS.states[sg.entity]) || vacState() : null, c = vacCam(v);
+        const vp = c?.attributes.vacuum_position, cp = c?.attributes.charger_position;
+        if (vp && cp){
+          sg.cal = {a:[+cp.x, +cp.y], pa:[sg.x, sg.z], b:[+vp.x, +vp.y], pb:[it.x, it.z], mirror:true, cam:c.entity_id};
+          toast('Kalibriert. Der Sauger wird jetzt live angezeigt.');
+        } else toast('Die Karte liefert gerade keine Position. Bitte nochmal versuchen.');
+      }
+      buildItems(); save(); return select(sg ? {kind:'item', id:sg.id} : null);
+    }
+    if (act === 'cal-mirror'){ it.cal.mirror = !it.cal.mirror; save(); toast('Richtung gespiegelt.'); return; }
+    if (act === 'cal-reset'){ delete it.cal; save(); return select(sel); }
     if (act === 'cv-open'){ coverCmd(it, 'open_cover'); return; }
     if (act === 'cv-close'){ coverCmd(it, 'close_cover'); return; }
     if (act === 'cv-stop'){ coverCmd(it, 'stop_cover'); return; }
@@ -1251,6 +1300,25 @@ function vacStatus(v){
   const bat = vacBattery(v);
   return [VAC_ST[v.state] || v.state, v.attributes.status && v.attributes.status !== VAC_ST[v.state] ? v.attributes.status : null, bat != null ? `Akku ${fmt(bat,0)} %` : null].filter(Boolean).join(' · ');
 }
+function vacCam(v){
+  if (!HASS || !v) return null;
+  const o = v.entity_id.split('.')[1];
+  const c = HASS.states[`camera.${o}_map`];
+  if (c?.attributes?.vacuum_position) return c;
+  const all = Object.values(HASS.states).filter(x => x.entity_id.startsWith('camera.') && x.attributes.vacuum_position);
+  return all.find(x => x.entity_id.includes(o)) || all[0] || null;
+}
+// Ähnlichkeitstransformation aus zwei Punktpaaren (Sauger-mm -> Plan-Meter), optional gespiegelt
+function vacToPlan(cal, x, y){
+  const m = cal.mirror ? -1 : 1;
+  const ua = [cal.a[0], m*cal.a[1]], ub = [cal.b[0], m*cal.b[1]];
+  const du = [ub[0]-ua[0], ub[1]-ua[1]], dp = [cal.pb[0]-cal.pa[0], cal.pb[1]-cal.pa[1]];
+  const den = du[0]*du[0] + du[1]*du[1]; if (!den) return null;
+  const kr = (dp[0]*du[0] + dp[1]*du[1]) / den, ki = (dp[1]*du[0] - dp[0]*du[1]) / den;
+  const d = [x - ua[0], m*y - ua[1]];
+  return [cal.pa[0] + kr*d[0] - ki*d[1], cal.pa[1] + kr*d[1] + ki*d[0]];
+}
+const botPos = new Map();
 function vacCmd(svc, data={}){
   const v = vacState(); if (!v) return;
   try {
@@ -1317,7 +1385,7 @@ function updateRollos(){
   HASS = readHass();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set(), placed = [];
   for (const g of itemsG.children){
-    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung' || it.type === 'sauger')) continue;
+    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung' || it.type === 'sauger' || it.type === 'calpt')) continue;
     seen.add(it.id);
     const isHeat = it.type === 'heizung', isVac = it.type === 'sauger';
     const pos = isHeat || isVac ? 0 : rolloPos(it);
@@ -1341,14 +1409,44 @@ function updateRollos(){
         ctl().enabled = false; try { el.setPointerCapture(ev.pointerId); } catch(e){}
       });
       labelsEl.appendChild(el); rolloLabels.set(it.id, el); }
+    if (it.type === 'calpt'){
+      const tx = el.lastChild; if (tx.textContent !== 'Sauger steht hier') tx.textContent = 'Sauger steht hier';
+      el.classList.add('calpt'); el.classList.toggle('sel', sel?.id === it.id);
+      tmpV.set(it.x, 0.1, it.z).project(cam());
+      placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+      continue;
+    }
     if (isVac){
       const v = HASS ? (it.entity && HASS.states[it.entity]) || vacState() : null;
+      // Live-Position aus der Dreame-/Xiaomi-Karte
+      let botShown = false;
+      if (useMode && it.cal && v && v.state !== 'docked' && v.attributes.docked !== true){
+        const vp = (HASS.states[it.cal.cam] || vacCam(v))?.attributes.vacuum_position;
+        const tgt = vp ? vacToPlan(it.cal, +vp.x, +vp.y) : null;
+        if (tgt){
+          const key = it.id + ':bot'; seen.add(key); botShown = true;
+          const bp = botPos.get(key) || {x:tgt[0], z:tgt[1]};
+          bp.x += (tgt[0] - bp.x) * 0.12; bp.z += (tgt[1] - bp.z) * 0.12; botPos.set(key, bp);
+          let be = rolloLabels.get(key);
+          if (!be){ be = document.createElement('button'); be.type = 'button'; be.className = 'rlabel rl bot';
+            be.innerHTML = '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/><path d="M7 6.8h10"/></svg></span><span class="tx"></span>';
+            be.addEventListener('click', () => select({kind:'vacuum'})); labelsEl.appendChild(be); rolloLabels.set(key, be); }
+          const sh = {cleaning:'saugt', returning:'fährt heim', paused:'Pause', error:'Fehler', idle:'steht'}[v.state] || v.state;
+          if (be.lastChild.textContent !== sh) be.lastChild.textContent = sh;
+          be.classList.toggle('vclean', v.state === 'cleaning'); be.classList.toggle('vret', v.state === 'returning');
+          be.classList.toggle('verr', v.state === 'error'); be.classList.toggle('vdock', !['cleaning','returning','error'].includes(v.state));
+          updateGlow({id:key, x:bp.x, z:bp.z}, v.state === 'cleaning' ? 0x2ecc71 : v.state === 'returning' ? 0xffc233 : null);
+          tmpV.set(bp.x, 0.1, bp.z).project(cam());
+          be.setAttribute('aria-label', `Staubsauger ${sh}`);
+          placed.push({el:be, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+        }
+      }
       const bat = v ? vacBattery(v) : null;
-      const short = v ? ({cleaning:'saugt', returning:'fährt heim', paused:'Pause', error:'Fehler', docked:'Station', idle:'bereit'}[v.state] || v.state) : 'nicht verbunden';
+      const short = botShown ? 'Station' : v ? ({cleaning:'saugt', returning:'fährt heim', paused:'Pause', error:'Fehler', docked:'Station', idle:'bereit'}[v.state] || v.state) : 'nicht verbunden';
       const shownV = useMode ? [short, bat != null ? `${fmt(bat,0)} %` : ''].filter(Boolean).join(' · ') : `${v?.attributes.friendly_name || 'Staubsauger'} · ${short}`;
       const tx = el.lastChild; if (tx.textContent !== shownV) tx.textContent = shownV;
       el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
-      const st = v?.state;
+      const st = botShown ? 'docked' : v?.state;
       el.classList.toggle('vclean', st === 'cleaning'); el.classList.toggle('vret', st === 'returning');
       el.classList.toggle('verr', st === 'error'); el.classList.toggle('vdock', !!v && !['cleaning','returning','error'].includes(st));
       el.classList.toggle('off', !v);
