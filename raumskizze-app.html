@@ -166,6 +166,40 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .cal-list .dt{min-width:86px;color:var(--muted);font-variant-numeric:tabular-nums}
 .cal-list .rel{margin-left:auto;font-size:11px;color:var(--warn);font-weight:600}
 #insp.big{max-height:80%}
+.pv{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;text-align:left;color:var(--fg);font:inherit;cursor:pointer;--pd:0s;--pg:0}
+.pv svg{width:54px;height:44px;flex:none;overflow:visible}
+.pv .pt{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.pv .pt b{font-family:var(--f-display);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.pv .pt small{color:var(--muted);font-size:12px;line-height:1.35}
+.pv .panel{fill:#1d3b63;stroke:#9cc3ef;stroke-width:1.2}
+.pv .cells{stroke:#5f8ec7;stroke-width:.8;fill:none}
+.pv .shine{fill:#ffd34d;opacity:0}
+.pv .sun{fill:#ffb300}
+.pv .rays{stroke:#ffb300;stroke-width:1.6;stroke-linecap:round;transform-origin:44px 9px}
+.pv .spark{fill:#ffd34d;opacity:0}
+.pv.on .shine{animation:pvpulse var(--pd) ease-in-out infinite}
+.pv.on .rays{animation:pvspin calc(var(--pd) * 4) linear infinite}
+.pv.on .spark{animation:pvflow var(--pd) linear infinite}
+.pv.on .spark.s2{animation-delay:calc(var(--pd) / -3)}
+.pv.on .spark.s3{animation-delay:calc(var(--pd) / -1.5)}
+.pv.on{box-shadow:0 0 0 1px rgba(255,190,40,.5),0 0 calc(6px + 18px * var(--pg)) rgba(255,190,40,calc(.25 + .45 * var(--pg))),0 6px 18px rgba(0,0,0,.14)}
+.pv:not(.on) .sun,.pv:not(.on) .rays{fill:#9aa6ab;stroke:#9aa6ab}
+@keyframes pvpulse{0%,100%{opacity:0}50%{opacity:calc(.25 + .5 * var(--pg))}}
+@keyframes pvspin{to{transform:rotate(360deg)}}
+@keyframes pvflow{0%{opacity:0;transform:translate(0,0)}15%{opacity:1}100%{opacity:0;transform:translate(-14px,22px)}}
+@media (prefers-reduced-motion: reduce){.pv.on .shine,.pv.on .rays,.pv.on .spark{animation:none}}
+.en-flow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.en-flow div{display:flex;flex-direction:column;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.en-flow b{font-family:var(--f-display);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.en-flow small{font-size:11px;color:var(--muted)}
+.en-flow .src{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.en-list li{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--line)}
+.en-list li span:first-child{min-width:0;overflow-wrap:anywhere}
+.en-list li span:last-child{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;text-align:right}
+.en-list li.na span:last-child{color:var(--muted);font-weight:400}
+.en-grp{font-family:var(--f-display);font-weight:700;font-size:13px;margin-top:6px}
+#enSearch{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;font:inherit;color:var(--fg);width:100%}
 .app.use .bar,.app.use .catalog,.app.use .hint,.app.use .rlabel:not(.rl){display:none!important}
 .app.use #insp{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .rlabel.rl{pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -236,6 +270,17 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <div class="wx-card wx-now" id="wxNow"><span class="em" id="wxEm" aria-hidden="true">🌡️</span>
         <div class="t"><span class="lbl" id="wxSrc">Außen</span><b id="wxT">–</b></div><div class="c" id="wxC"></div></div>
       <div class="wx-card wx-fc" id="wxFc" hidden></div>
+      <button class="wx-card pv" id="pv" type="button" hidden aria-label="Energie-Übersicht öffnen">
+        <svg viewBox="0 0 54 44" aria-hidden="true">
+          <g class="rays"><path d="M44 1.5v2.2M44 14.3v2.2M36.5 9h2.2M49.3 9h2.2M38.7 3.7l1.5 1.5M47.8 12.8l1.5 1.5M38.7 14.3l1.5-1.5M47.8 5.2l1.5-1.5"/></g>
+          <circle class="sun" cx="44" cy="9" r="3.6"/>
+          <path class="panel" d="M10 16h30l-6 24H2z"/>
+          <path class="cells" d="M17.5 16l-5.5 24M25 16l-4 24M32.5 16l-2.5 24M8.5 22h29.5M6.5 28h29.5M4.5 34h29.5"/>
+          <path class="shine" d="M10 16h30l-6 24H2z"/>
+          <circle class="spark" cx="38" cy="14" r="1.6"/><circle class="spark s2" cx="34" cy="16" r="1.3"/><circle class="spark s3" cx="41" cy="18" r="1.2"/>
+        </svg>
+        <span class="pt"><b id="pvT">–</b><small id="pvS">Photovoltaik</small></span>
+      </button>
       <button class="wx-card waste" id="waste" type="button" hidden aria-label="Müllkalender öffnen">
         <span class="em" aria-hidden="true">🗑️</span><span class="wt"><b id="wasteT">Müll</b><small id="wasteS"></small></span><span class="dots" id="wasteDots"></span>
       </button>
@@ -818,6 +863,8 @@ function renderInspector(){
       <div class="row"><button class="btn warn" data-act="delroom">Raum löschen</button></div>`;
   } else if (sel.kind === 'vacuum'){
     html = vacPanelHtml();
+  } else if (sel.kind === 'energy'){
+    html = energyPanelHtml();
   } else if (sel.kind === 'waste'){
     html = wastePanelHtml();
   } else if (sel.kind === 'weather'){
@@ -846,7 +893,7 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', sel.kind === 'waste');
+  insp.classList.toggle('big', sel.kind === 'waste' || sel.kind === 'energy');
 }
 insp.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1582,8 +1629,131 @@ function wastePanelHtml(){
     <ul class="cal-list">${upcoming.map(e => `<li><span class="dt">${esc(dShort(e.date))}</span><span class="dot" style="background:${e.color}"></span>${esc(e.name)}${(e.date - t) / dayMs <= 1 ? `<span class="rel">${relDay(e.date)}</span>` : ''}</li>`).join('') || '<li class="note">Keine Termine in den nächsten Wochen.</li>'}</ul>
     ${+m !== +monthStart(t) ? '<div class="row"><button class="btn" data-act="wm-today">Zurück zu heute</button></div>' : ''}`;
 }
+/* ---------- Energie: SolaX Modbus + Anker Solix ---------- */
+const EN_PLATFORMS = {solax_modbus:'SolaX Wechselrichter', anker_solix:'Anker Solix'};
+function enEntities(){
+  if (!HASS) return [];
+  const ents = HASS.entities || {}, out = [];
+  for (const [id, st] of Object.entries(HASS.states)){
+    if (!/^(sensor|binary_sensor|number|select|switch)\./.test(id)) continue;
+    let plat = ents[id]?.platform;
+    if (!plat){ if (/solax/i.test(id)) plat = 'solax_modbus'; else if (/solix|anker/i.test(id)) plat = 'anker_solix'; }
+    if (!EN_PLATFORMS[plat]) continue;
+    out.push({id, st, plat, name:st.attributes.friendly_name || id});
+  }
+  return out;
+}
+function toW(st){
+  const v = numOr(st.state); if (v == null) return null;
+  const u = String(st.attributes.unit_of_measurement || '').trim();
+  return u === 'kW' ? v * 1000 : u === 'MW' ? v * 1e6 : u === 'W' ? v : null;
+}
+function enPick(list, re, pred, bad){
+  const c = list.filter(e => (re.test(e.id) || re.test(e.name)) && pred(e) && !(bad && (bad.test(e.id) || bad.test(e.name))));
+  return c;
+}
+function energyData(){
+  const L = enEntities(); if (!L.length) return null;
+  const isW = e => toW(e.st) != null, isPct = e => String(e.st.attributes.unit_of_measurement) === '%' && numOr(e.st.state) != null;
+  const isKWh = e => /kWh|Wh/.test(String(e.st.attributes.unit_of_measurement || '')) && numOr(e.st.state) != null;
+  const noTot = /total_energy|today|yesterday|month|year|lifetime|gesamt|_max|_min|limit|setting|rated|target/i;
+  const d = {};
+  // PV-Leistung: bevorzugt Summe, sonst Strings addieren (je Integration)
+  let pv = 0, pvSrc = [];
+  for (const plat of Object.keys(EN_PLATFORMS)){
+    const P = L.filter(e => e.plat === plat);
+    let tot = enPick(P, /(pv|solar).*(power|leistung).*(total|sum|gesamt)|(total|sum).*(pv|solar).*(power|leistung)|^sensor\.[a-z0-9_]*solar_power$/i, isW, noTot);
+    if (!tot.length) tot = enPick(P, /(pv|solar|photovoltaic).*(power|leistung)/i, isW, /total_energy|today|limit|setting|rated|max|min|_voltage|_current|preset/i);
+    const strs = tot.filter(e => /(pv|string|panel)_?\d|_\d+_?power|power_?\d/i.test(e.id));
+    const best = tot.find(e => /total|sum|gesamt/i.test(e.id + e.name)) || (strs.length > 1 ? null : tot[0]);
+    if (best){ pv += toW(best.st); pvSrc.push(best); }
+    else if (strs.length){ for (const e of strs){ pv += toW(e.st); pvSrc.push(e); } }
+  }
+  d.pv = pvSrc.length ? pv : null; d.pvSrc = pvSrc;
+  const one = (re, pred, bad) => enPick(L, re, pred, bad)[0] || null;
+  d.load = one(/house_load|house_power|load_power|home_load|consumption|hausverbrauch|verbrauch|home_usage/i, isW, noTot);
+  d.grid = one(/measured_power|grid_power|grid_import|grid_active|meter_power|netz|feedin_power|feed_in_power|grid_export/i, isW, noTot);
+  d.soc = one(/battery.*(capacity|soc|state_of_charge|level|charge_level)|ladezustand|(^|_)soc($|_)|state_of_charge/i, isPct, /min|max|limit|reserve|target|setting|backup/i);
+  d.bat = one(/battery.*(power|leistung)|bat_power|charge_power|discharge_power/i, isW, noTot);
+  d.today = one(/today.*(yield|solar|pv|energy)|(solar|pv).*today|tagesertrag|daily.*(yield|solar|pv)|ertrag.*heute/i, isKWh, /export|import|grid|consum|load|charge|discharge|feed/i);
+  d.all = L;
+  return d;
+}
+const fmtW = w => w == null ? '–' : Math.abs(w) >= 1000 ? `${fmt(w / 1000, 2)} kW` : `${fmt(w, 0)} W`;
+function fmtState(st){
+  const v = numOr(st.state), u = st.attributes.unit_of_measurement || '';
+  if (st.state === 'unavailable' || st.state === 'unknown') return 'nicht verfügbar';
+  if (v != null) return `${Number.isInteger(v) ? fmt(v, 0) : fmt(v, Math.abs(v) < 10 ? 2 : 1)}${u ? ' ' + u : ''}`;
+  return ({on:'an', off:'aus'}[st.state] || st.state) + (u ? ' ' + u : '');
+}
+function renderPv(){
+  const box = $('#pv'), d = energyData();
+  if (!d){ box.hidden = true; return; }
+  box.hidden = false;
+  const pv = d.pv ?? 0, on = d.pv != null && pv > 20;
+  $('#pvT').textContent = d.pv == null ? 'PV' : fmtW(pv);
+  const parts = [];
+  if (d.soc) parts.push(`Akku ${fmt(+d.soc.st.state, 0)} %`);
+  if (d.load) parts.push(`Haus ${fmtW(toW(d.load.st))}`);
+  if (d.grid){ const g = toW(d.grid.st); if (g != null && Math.abs(g) > 20) parts.push(gridText(d.grid, g)); }
+  $('#pvS').textContent = parts.join(' · ') || 'Photovoltaik';
+  // Pulsieren: je mehr Leistung, desto schneller und heller (Referenz 8 kW)
+  const lvl = Math.min(1, pv / 8000);
+  box.classList.toggle('on', on);
+  box.style.setProperty('--pd', `${(2.6 - 1.9 * lvl).toFixed(2)}s`);
+  box.style.setProperty('--pg', lvl.toFixed(2));
+  box.setAttribute('aria-label', `Photovoltaik ${fmtW(pv)}. Energie-Übersicht öffnen`);
+  if (sel?.kind === 'energy') updateEnergyPanel(d);
+}
+// SolaX "measured_power": positiv = Einspeisung, negativ = Bezug; bei anderen Namen ist import/export eindeutig
+function gridText(e, g){
+  if (/import|bezug/i.test(e.id)) return `Bezug ${fmtW(Math.abs(g))}`;
+  if (/export|feed|einspeis/i.test(e.id)) return `Einspeisung ${fmtW(Math.abs(g))}`;
+  return g >= 0 ? `Einspeisung ${fmtW(g)}` : `Bezug ${fmtW(-g)}`;
+}
+let enFilter = '';
+function energyPanelHtml(){
+  const d = energyData();
+  if (!d) return `<div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><p class="note">Keine Werte von SolaX oder Anker Solix gefunden.</p>`;
+  return `<div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+    <div class="en-flow" id="enFlow"></div>
+    <input id="enSearch" type="search" placeholder="Werte durchsuchen, z. B. Batterie, Spannung, heute" value="${esc(enFilter)}" aria-label="Werte durchsuchen">
+    <div id="enAll"></div>`;
+}
+function updateEnergyPanel(d){
+  const flow = $('#enFlow'), all = $('#enAll'); if (!flow || !all) return;
+  const box = (label, val, sub, src) => `<div><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}${src ? `<span class="src" title="${esc(src)}">${esc(src)}</span>` : ''}</div>`;
+  const g = d.grid ? toW(d.grid.st) : null, b = d.bat ? toW(d.bat.st) : null;
+  const fh = [
+    box('☀️ Photovoltaik', fmtW(d.pv), d.today ? `heute ${fmtState(d.today.st)}` : '', d.pvSrc.map(e => e.id).join(' + ')),
+    box('🏠 Hausverbrauch', d.load ? fmtW(toW(d.load.st)) : '–', '', d.load?.id),
+    box('🔌 Netz', g == null ? '–' : gridText(d.grid, g).replace(/^(\S+) /, '$1<br>'), '', d.grid?.id),
+    box('🔋 Akku', d.soc ? `${fmt(+d.soc.st.state, 0)} %` : '–', b == null ? '' : Math.abs(b) < 20 ? 'ruht' : `${b > 0 ? 'lädt' : 'entlädt'} ${fmtW(Math.abs(b))}`, d.soc?.id),
+  ].join('');
+  if (flow.innerHTML !== fh) flow.innerHTML = fh;
+  const q = enFilter.trim().toLowerCase();
+  const groups = {};
+  for (const e of d.all){
+    if (q && !(e.name.toLowerCase().includes(q) || e.id.includes(q))) continue;
+    (groups[e.plat] ||= []).push(e);
+  }
+  let ah = '';
+  for (const [plat, list] of Object.entries(groups)){
+    list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    ah += `<div class="en-grp">${esc(EN_PLATFORMS[plat])} · ${list.length} Werte</div><ul class="en-list">${list.map(e => {
+      const na = e.st.state === 'unavailable' || e.st.state === 'unknown';
+      return `<li${na ? ' class="na"' : ''} title="${esc(e.id)}"><span>${esc(e.name)}</span><span>${esc(fmtState(e.st))}</span></li>`; }).join('')}</ul>`;
+  }
+  if (!ah) ah = '<p class="note">Kein Wert passt zur Suche.</p>';
+  if (all.innerHTML !== ah) all.innerHTML = ah;
+}
+$('#pv').onclick = () => { if (sel?.kind === 'energy') return select(null); select({kind:'energy'}); const d = energyData(); if (d) updateEnergyPanel(d); };
+insp.addEventListener('input', e => { if (e.target.id === 'enSearch'){ enFilter = e.target.value; const d = energyData(); if (d) updateEnergyPanel(d); } });
+setInterval(renderPv, 2000);
+setTimeout(renderPv, 1200);
+
 /* ---------- Kacheln oben: frei verschiebbar ---------- */
-const WIDGETS = ['wxNow', 'wxFc', 'waste', 'vac'];
+const WIDGETS = ['wxNow', 'wxFc', 'pv', 'waste', 'vac'];
 let wdrag = null;
 function layoutWidgets(){
   const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
