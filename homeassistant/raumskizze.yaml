@@ -1,9 +1,8 @@
 # Home-Assistant-Paket: Update-Knopf für die Raumskizze
-# OWNER durch deinen GitHub-Benutzernamen ersetzen.
 shell_command:
   raumskizze_update: >-
     curl -sSfL -o /config/www/raumskizze.html
-    https://raw.githubusercontent.com/OWNER/raumskizze/main/raumskizze.html
+    https://raw.githubusercontent.com/psc12-12/raumskizze/main/raumskizze.html
 
 script:
   raumskizze_aktualisieren:
