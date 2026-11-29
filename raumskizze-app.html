@@ -933,6 +933,8 @@ insp.addEventListener('click', e => {
   const act = b.dataset.act;
   if (act === 'close') return select(null);
   if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title); return; }
+  if (act === 'en-src'){ enChart = {settings:true}; $('#enBack').innerHTML = sourcesHtml(); insp.scrollTop = 0; requestAnimationFrame(() => $('#enFlip').classList.add('flipped')); return; }
+  if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
   if (act === 'sync-restore'){
@@ -1688,7 +1690,7 @@ function enPick(list, re, pred, bad){
   const c = list.filter(e => (re.test(e.id) || re.test(e.name)) && pred(e) && !(bad && (bad.test(e.id) || bad.test(e.name))));
   return c;
 }
-function energyData(){
+function energyAuto(){
   const L = enEntities(); if (!L.length) return null;
   const isW = e => toW(e.st) != null, isPct = e => String(e.st.attributes.unit_of_measurement) === '%' && numOr(e.st.state) != null;
   const isKWh = e => /kWh|Wh/.test(String(e.st.attributes.unit_of_measurement || '')) && numOr(e.st.state) != null;
@@ -1715,6 +1717,22 @@ function energyData(){
   d.all = L;
   return d;
 }
+// Eingestellte Quellen (state.energy) haben Vorrang vor der automatischen Erkennung
+function enEnt(id){ const st = HASS?.states[id]; return st ? {id, st, plat:'', name:st.attributes.friendly_name || id} : null; }
+function energyData(){
+  const cfg = state.energy || {}, auto = energyAuto();
+  const hasCfg = Object.values(cfg).some(v => Array.isArray(v) ? v.length : !!v);
+  if (!auto && !hasCfg) return null;
+  const d = auto ? {...auto} : {pv:null, pvSrc:[], all:[]};
+  const pvIds = (cfg.pv || []).filter(Boolean);
+  if (pvIds.length){
+    d.pvSrc = pvIds.map(enEnt).filter(Boolean);
+    d.pv = d.pvSrc.length ? d.pvSrc.reduce((a, e) => a + (toW(e.st) || 0), 0) : null;
+  }
+  for (const k of ['load', 'grid', 'soc', 'bat', 'today']) if (cfg[k]) d[k] = enEnt(cfg[k]);
+  d.gridSign = cfg.gridInvert ? -1 : 1; d.batSign = cfg.batInvert ? -1 : 1;
+  return d;
+}
 const fmtW = w => w == null ? '–' : Math.abs(w) >= 1000 ? `${fmt(w / 1000, 2)} kW` : `${fmt(w, 0)} W`;
 function fmtState(st){
   const v = numOr(st.state), u = st.attributes.unit_of_measurement || '';
@@ -1731,7 +1749,7 @@ function renderPv(){
   const parts = [];
   if (d.soc) parts.push(`Akku ${fmt(+d.soc.st.state, 0)} %`);
   if (d.load) parts.push(`Haus ${fmtW(toW(d.load.st))}`);
-  if (d.grid){ const g = toW(d.grid.st); if (g != null && Math.abs(g) > 20) parts.push(gridText(d.grid, g)); }
+  if (d.grid){ const g = toW(d.grid.st); if (g != null && Math.abs(g) > 20) parts.push(gridText(d.grid, g * d.gridSign)); }
   $('#pvS').textContent = parts.join(' · ') || 'Photovoltaik';
   // Pulsieren: je mehr Leistung, desto schneller und heller (Referenz 8 kW)
   const lvl = Math.min(1, pv / 8000);
@@ -1743,6 +1761,7 @@ function renderPv(){
 }
 // SolaX "measured_power": positiv = Einspeisung, negativ = Bezug; bei anderen Namen ist import/export eindeutig
 function gridText(e, g){
+  if (state.energy?.grid || state.energy?.gridInvert) return g >= 0 ? `Einspeisung ${fmtW(g)}` : `Bezug ${fmtW(-g)}`;
   if (/import|bezug/i.test(e.id)) return `Bezug ${fmtW(Math.abs(g))}`;
   if (/export|feed|einspeis/i.test(e.id)) return `Einspeisung ${fmtW(Math.abs(g))}`;
   return g >= 0 ? `Einspeisung ${fmtW(g)}` : `Bezug ${fmtW(-g)}`;
@@ -1754,16 +1773,16 @@ function energyPanelHtml(){
   return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
     <div class="face front"><div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
       <div class="en-flow" id="enFlow"></div>
-      <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>
+      <div class="ih"><p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p><button class="btn" data-act="en-src">⚙ Datenquellen</button></div>
       <input id="enSearch" type="search" placeholder="Werte durchsuchen, z. B. Batterie, Spannung, heute" value="${esc(enFilter)}" aria-label="Werte durchsuchen">
       <div id="enAll"></div></div>
-    <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div>
+    <div class="face back" id="enBack">${enChart?.settings ? sourcesHtml() : enChart ? chartShellHtml() : ''}</div>
   </div>`;
 }
 function updateEnergyPanel(d){
   const flow = $('#enFlow'), all = $('#enAll'); if (!flow || !all) return;
   const box = (label, val, sub, src) => `<div${src ? ` data-act="en-chart" data-ids="${esc(src.split(' + ').join(','))}" data-title="${esc(label.replace(/^\S+ /, ''))}"` : ''}><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}${src ? `<span class="src" title="${esc(src)}">${esc(src)}</span>` : ''}</div>`;
-  const g = d.grid ? toW(d.grid.st) : null, b = d.bat ? toW(d.bat.st) : null;
+  const g = d.grid && toW(d.grid.st) != null ? toW(d.grid.st) * d.gridSign : null, b = d.bat && toW(d.bat.st) != null ? toW(d.bat.st) * d.batSign : null;
   const fh = [
     box('☀️ Photovoltaik', fmtW(d.pv), d.today ? `heute ${fmtState(d.today.st)}` : '', d.pvSrc.map(e => e.id).join(' + ')),
     box('🏠 Hausverbrauch', d.load ? fmtW(toW(d.load.st)) : '–', '', d.load?.id),
@@ -1920,6 +1939,53 @@ function drawChart(vals, t0, t1, unit, power){
 setInterval(() => { if (enChart && $('#chNow')){ const t = chartNowText(); if ($('#chNow').textContent !== t) $('#chNow').textContent = t; } }, 2000);
 
 $('#pv').onclick = () => { enChart = null; if (sel?.kind === 'energy') return select(null); select({kind:'energy'}); const d = energyData(); if (d) updateEnergyPanel(d); };
+/* ---------- Datenquellen einstellen ---------- */
+function sensorOptions(kind){
+  if (!HASS) return [];
+  return Object.values(HASS.states).filter(x => {
+    if (!x.entity_id.startsWith('sensor.')) return false;
+    const u = String(x.attributes.unit_of_measurement || '').trim();
+    return kind === 'power' ? ['W', 'kW', 'MW'].includes(u) : kind === 'pct' ? u === '%' : ['kWh', 'Wh', 'MWh'].includes(u);
+  }).map(x => ({id:x.entity_id, name:x.attributes.friendly_name || x.entity_id, val:fmtState(x)}))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+function sourcesHtml(){
+  const cfg = state.energy || {}, a = energyAuto() || {};
+  const P = sensorOptions('power'), C = sensorOptions('pct'), E = sensorOptions('energy');
+  const sel = (id, list, cur, autoTxt) => `<select id="${id}"><option value="">${esc(autoTxt)}</option>${list.map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(o.name)} · ${esc(o.val)}</option>`).join('')}</select>`;
+  const autoName = e => e ? `automatisch: ${e.name}` : 'automatisch: nicht erkannt';
+  const pvAuto = a.pvSrc?.length ? `automatisch: ${a.pvSrc.map(e => e.name).join(' + ')}` : 'automatisch: nicht erkannt';
+  const pv = cfg.pv || [];
+  return `<div class="ch-top"><button class="btn" data-act="en-back">‹ Zurück</button></div>
+    <div class="ch-title">Datenquellen</div>
+    <p class="note">Wähle, aus welchen Sensoren die Solar-Kachel, die Kennzahlen und die Diagramme ihre Werte holen. Es stehen alle passenden Sensoren aus Home Assistant zur Wahl.</p>
+    <div class="field"><label class="lbl" for="enSrc_pv0">☀️ PV-Leistung (Sensoren werden addiert)</label>
+      ${sel('enSrc_pv0', P, pv[0], pvAuto)}
+      ${pv[0] ? sel('enSrc_pv1', P, pv[1], '– kein weiterer –') : ''}
+      ${pv[1] ? sel('enSrc_pv2', P, pv[2], '– kein weiterer –') : ''}
+      ${pv[2] ? sel('enSrc_pv3', P, pv[3], '– kein weiterer –') : ''}</div>
+    <div class="field"><label class="lbl" for="enSrc_today">☀️ Ertrag heute</label>${sel('enSrc_today', E, cfg.today, autoName(a.today))}</div>
+    <div class="field"><label class="lbl" for="enSrc_load">🏠 Hausverbrauch</label>${sel('enSrc_load', P, cfg.load, autoName(a.load))}</div>
+    <div class="field"><label class="lbl" for="enSrc_grid">🔌 Netz</label>${sel('enSrc_grid', P, cfg.grid, autoName(a.grid))}
+      <label class="note"><input type="checkbox" id="enInv_grid"${cfg.gridInvert ? ' checked' : ''}> Vorzeichen umkehren (aktiv, wenn Einspeisung und Bezug vertauscht angezeigt werden)</label></div>
+    <div class="field"><label class="lbl" for="enSrc_soc">🔋 Akku-Ladestand</label>${sel('enSrc_soc', C, cfg.soc, autoName(a.soc))}</div>
+    <div class="field"><label class="lbl" for="enSrc_bat">🔋 Akku-Leistung</label>${sel('enSrc_bat', P, cfg.bat, autoName(a.bat))}
+      <label class="note"><input type="checkbox" id="enInv_bat"${cfg.batInvert ? ' checked' : ''}> Vorzeichen umkehren (aktiv, wenn Laden und Entladen vertauscht angezeigt werden)</label></div>
+    <div class="row"><button class="btn" data-act="en-src-reset">Alles auf automatisch</button></div>`;
+}
+insp.addEventListener('change', e => {
+  const id = e.target.id || '';
+  if (!id.startsWith('enSrc_') && !id.startsWith('enInv_')) return;
+  const cfg = state.energy = {...(state.energy || {})};
+  if (id.startsWith('enSrc_pv')){
+    const pv = [0, 1, 2, 3].map(i => $('#enSrc_pv' + i)?.value || '').filter(Boolean);
+    cfg.pv = [...new Set(pv)];
+  } else if (id.startsWith('enSrc_')) cfg[id.slice(6)] = e.target.value || undefined;
+  else cfg[id === 'enInv_grid' ? 'gridInvert' : 'batInvert'] = e.target.checked;
+  save(); renderPv();
+  if (id.startsWith('enSrc_pv')) $('#enBack').innerHTML = sourcesHtml();
+  toast('Datenquelle gespeichert.');
+});
 insp.addEventListener('input', e => { if (e.target.id === 'enSearch'){ enFilter = e.target.value; const d = energyData(); if (d) updateEnergyPanel(d); } });
 setInterval(renderPv, 2000);
 setTimeout(renderPv, 1200);
