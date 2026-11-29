@@ -110,7 +110,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app:not(.use) .rlabel.rl{font-size:13px;padding:7px 11px;border-radius:999px;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:grab}
 .app:not(.use) .rlabel.rl::before{content:"✥ ";color:#0f7c8c}
 .rlabel.rl.sel{background:#0f7c8c!important;color:#fff!important;border-color:#0f7c8c}
-.app.use .rlabel.rl{font-size:13px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.rl .ic{display:none}
+.app.use .rlabel.rl{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;box-shadow:none}
+.app.use .rl .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#fff;background:#7d8a90;
+  box-shadow:0 0 0 2px rgba(255,255,255,.9),0 3px 8px rgba(0,0,0,.35);transition:background .4s,box-shadow .4s}
+.app.use .rl .ic svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.app.use .rl.closed .ic{background:#1f6fff;box-shadow:0 0 0 2px #fff,0 0 16px 6px rgba(45,125,255,.9),0 0 40px 14px rgba(45,125,255,.45)}
+.app.use .rl.open .ic{background:#ff9419;box-shadow:0 0 0 2px #fff,0 0 16px 6px rgba(255,165,30,.9),0 0 40px 14px rgba(255,150,20,.45)}
+.app.use .rl.moving .ic{animation:rlpulse 1s ease-in-out infinite}
+@keyframes rlpulse{50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion: reduce){.app.use .rl.moving .ic{animation:none}}
+.app.use .rl .tx{font-size:11px;font-weight:600;line-height:1.3;background:rgba(255,255,255,.94);color:#1b2529;padding:1px 7px;border-radius:999px;
+  font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .empty{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:15px;line-height:1.5;pointer-events:none}
 .empty p{max-width:30ch;margin:0}
 .toast{position:absolute;left:50%;top:52px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;max-width:calc(100% - 32px)}
@@ -485,7 +496,7 @@ function buildItem(it){
   const g = new THREE.Group(); g.userData.id = it.id;
   BUILD[it.type](g, it);
   g.position.set(it.x, 0, it.z); g.rotation.y = it.rot;
-  g.visible = !(useMode && it.type === 'rollo');
+  g.visible = !(useMode && (it.type === 'rollo' || it.type === 'bild'));
   return g;
 }
 function buildItems(){
@@ -810,7 +821,7 @@ function setUse(v){
   roomsG.visible = wallsG.visible = !v;
   if (planMesh) planMesh.material.opacity = v ? 1 : (state.plan.opacity ?? 0.6);
   select(null);
-  for (const g of itemsG.children) g.visible = !(v && findItem(g.userData.id)?.type === 'rollo');
+  for (const g of itemsG.children){ const t = findItem(g.userData.id)?.type; g.visible = !(v && (t === 'rollo' || t === 'bild')); }
   if (v){ setTool('select'); setMode('3d'); fitPersp(); }
   else { ctlO.minZoom = 0.35; setMode('2d'); fitView(); ctlO.minZoom = 0.35; }
   $('#empty').hidden = !(v && !state.plan);
@@ -949,16 +960,33 @@ setUse(true);
 let lastAspect = 0;
 new ResizeObserver(() => { const a = stage.clientWidth / stage.clientHeight; if (useMode && Math.abs(a - lastAspect) > 0.05){ lastAspect = a; fitPersp(); } }).observe(stage);
 
+const glowG = new THREE.Group(); scene.add(glowG);
+const glows = new Map();
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64,64,0,64,64,64); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.35,'rgba(255,255,255,.55)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0,0,128,128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function updateGlow(it, color){
+  let sp = glows.get(it.id);
+  if (color == null){ if (sp) sp.visible = false; return; }
+  if (!sp){
+    sp = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
+    sp.rotation.x = -Math.PI/2; sp.renderOrder = 4; glowG.add(sp); glows.set(it.id, sp);
+  }
+  sp.visible = true; sp.position.set(it.x, 0.03, it.z); sp.material.color.setHex(color);
+}
 function updateRollos(){
   HASS = readHass();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set();
   for (const g of itemsG.children){
-    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || (it.type === 'bild' && (it.entity || !useMode)))) continue;
+    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || it.type === 'bild')) continue;
     seen.add(it.id);
     const pos = rolloPos(it);
     if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; }
     let el = rolloLabels.get(it.id);
     if (!el){ el = document.createElement('button'); el.type = 'button'; el.className = 'rlabel rl'; const id = it.id;
+      el.innerHTML = '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12h16M4 16h16"/></svg></span><span class="tx"></span>';
       el.addEventListener('click', () => { select({kind:'item', id}); revealItem(findItem(id)); });
       el.addEventListener('pointerdown', ev => {
         if (useMode || tool !== 'select') return;
@@ -974,14 +1002,21 @@ function updateRollos(){
     const name = coverObj(it)?.attributes.friendly_name;
     const txt = name ? `${name} · ${pos} %` : it.entity ? `${it.entity} · ?` : HASS ? `${T[it.type].name} · nicht zugeordnet` : `Rollo · ${pos} %`;
     el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
-    if (el.textContent !== txt) el.textContent = txt;
-    el.classList.toggle('off', !coverObj(it));
-    tmpV.set(it.x, it.type === 'bild' ? 1.5 + it.h/2 + 0.25 : (mode === '3d' && !useMode ? RY0 + RH + 0.35 : 0.1), it.z).project(cam());
+    const cs = coverObj(it), tx = el.lastChild;
+    const off = (HASS && !cs) || (!HASS && it.type === 'bild');
+    const shown = useMode ? (off ? 'nicht zugeordnet' : `${pos} %`) : txt;
+    if (tx.textContent !== shown) tx.textContent = shown;
+    const closed = !off && (cs ? (cs.state === 'closed' || pos <= 0) : pos <= 0);
+    el.classList.toggle('off', off); el.classList.toggle('closed', closed); el.classList.toggle('open', !off && !closed);
+    el.classList.toggle('moving', !!cs && (cs.state === 'opening' || cs.state === 'closing'));
+    updateGlow(it, useMode && !off ? (closed ? 0x2d7dff : 0xff9a1e) : null);
+    tmpV.set(it.x, useMode ? 0.1 : it.type === 'bild' ? 1.5 + it.h/2 + 0.25 : (mode === '3d' ? RY0 + RH + 0.35 : 0.1), it.z).project(cam());
     el.setAttribute('aria-label', txt);
     el.style.display = tmpV.z < 1 && tmpV.z > -1 ? '' : 'none';
     el.style.transform = `translate(${(tmpV.x+1)/2*w}px, ${(1-tmpV.y)/2*h}px) translate(-50%,-50%)`;
   }
   for (const [id, el] of rolloLabels) if (!seen.has(id)){ el.remove(); rolloLabels.delete(id); }
+  for (const [id, sp] of glows) if (!seen.has(id)){ glowG.remove(sp); glows.delete(id); }
   if (sel?.kind === 'item'){
     const it = findItem(sel.id);
     if (it && (it.type === 'rollo' || it.type === 'bild')){
