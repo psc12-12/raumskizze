@@ -332,7 +332,9 @@ state.items = state.items.filter(i => i.type === 'rollo' || i.type === 'bild' ||
 
 /* ---------- Three.js Grundgerüst ---------- */
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+var dirty = true;
+function invalidate(){ dirty = true; }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -351,7 +353,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), groundMat);
 ground.rotation.x = -Math.PI/2; ground.position.y = -0.01;
 scene.add(ground);
 let grid = null;
-function applyTheme(){
+function applyTheme(){ invalidate();
   scene.background = new THREE.Color(css('--scene'));
   groundMat.color.set(css('--ground'));
   if (grid){ scene.remove(grid); grid.geometry.dispose(); }
@@ -400,7 +402,7 @@ function mat(color, opts={}){
 }
 const texCache = new Map();
 function tex(url){
-  if (!texCache.has(url)){ const t = new THREE.TextureLoader().load(url); t.colorSpace = THREE.SRGBColorSpace; texCache.set(url, t); }
+  if (!texCache.has(url)){ const t = new THREE.TextureLoader().load(url, invalidate); t.colorSpace = THREE.SRGBColorSpace; texCache.set(url, t); }
   return texCache.get(url);
 }
 function box(w,h,d,m,x,y,z){
@@ -581,7 +583,7 @@ const wallMats = [wallSide, wallSide, wallTop, wallSide, wallSide, wallSide];
 function clear(g){ while (g.children.length){ const c = g.children.pop(); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } }
 function norm(r){ return {a:Math.min(r.x1,r.x2), b:Math.min(r.z1,r.z2), c:Math.max(r.x1,r.x2), d:Math.max(r.z1,r.z2)}; }
 
-function buildRooms(){
+function buildRooms(){ invalidate();
   clear(roomsG); clear(wallsG);
   const H = state.low ? 1.0 : 2.6;
   const segs = new Map();
@@ -611,16 +613,16 @@ function buildItem(it){
   g.visible = !(useMode && (it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung' || it.type === 'sauger'));
   return g;
 }
-function buildItems(){
+function buildItems(){ invalidate();
   clear(itemsG);
   for (const it of state.items) itemsG.add(buildItem(it));
 }
-function rebuildItem(it){
+function rebuildItem(it){ invalidate();
   const old = itemsG.children.find(g => g.userData.id === it.id);
   if (old){ itemsG.remove(old); old.traverse(o => o.geometry && o.geometry.dispose()); }
   itemsG.add(buildItem(it));
 }
-function buildPlan(){
+function buildPlan(){ invalidate();
   if (planMesh){ scene.remove(planMesh); planMesh.geometry.dispose(); planMesh = null; }
   const p = state.plan; if (!p) return;
   const h = p.width / p.aspect;
@@ -658,7 +660,7 @@ function updateLabels(){
 let sel = null; // {kind:'item'|'room'|'plan', id}
 function findItem(id){ return state.items.find(i => i.id === id); }
 function findRoom(id){ return state.rooms.find(r => r.id === id); }
-function select(s){
+function select(s){ invalidate();
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -1093,7 +1095,8 @@ function upperPoint(){
   if (mode === '2d' && stage.clientWidth <= 560) t.z -= (ortho.top - ortho.bottom) / ortho.zoom * 0.25;
   return t;
 }
-function setUse(v){
+function setUse(v){ invalidate();
+  sun.castShadow = !v;
   useMode = v;
   $('#app').classList.toggle('use', v);
   roomsG.visible = wallsG.visible = !v;
@@ -1213,7 +1216,7 @@ function toast(msg){
 }
 
 /* ---------- Größe & Schleife ---------- */
-function resize(){
+function resize(){ invalidate();
   const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false);
   const a = w / h;
@@ -1250,11 +1253,12 @@ const glowTex = (() => {
 })();
 function updateGlow(it, color){
   let sp = glows.get(it.id);
-  if (color == null){ if (sp) sp.visible = false; return; }
+  if (color == null){ if (sp && sp.visible){ sp.visible = false; invalidate(); } return; }
   if (!sp){
     sp = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
     sp.rotation.x = -Math.PI/2; sp.renderOrder = 4; glowG.add(sp); glows.set(it.id, sp);
   }
+  if (!sp.visible || sp.position.x !== it.x || sp.position.z !== it.z || sp.material.color.getHex() !== color) invalidate();
   sp.visible = true; sp.position.set(it.x, 0.03, it.z); sp.material.color.setHex(color);
 }
 /* ---------- Wetter: Außentemperatur und Vorhersage ---------- */
@@ -1735,7 +1739,7 @@ function updateRollos(){
     seen.add(it.id);
     const isHeat = it.type === 'heizung', isVac = it.type === 'sauger';
     const pos = isHeat || isVac ? 0 : rolloPos(it);
-    if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; }
+    if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; invalidate(); }
     let el = rolloLabels.get(it.id);
     if (!el){ el = document.createElement('button'); el.type = 'button'; el.className = 'rlabel rl'; const id = it.id;
       el.innerHTML = isVac
@@ -1773,6 +1777,7 @@ function updateRollos(){
           const key = it.id + ':bot'; seen.add(key); botShown = true;
           const bp = botPos.get(key) || {x:tgt[0], z:tgt[1]};
           bp.x += (tgt[0] - bp.x) * 0.12; bp.z += (tgt[1] - bp.z) * 0.12; botPos.set(key, bp);
+          if (Math.hypot(tgt[0] - bp.x, tgt[1] - bp.z) > 0.005) invalidate();
           let be = rolloLabels.get(key);
           if (!be){ be = document.createElement('button'); be.type = 'button'; be.className = 'rlabel rl bot';
             be.innerHTML = '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/><path d="M7 6.8h10"/></svg></span><span class="tx"></span>';
@@ -1874,12 +1879,25 @@ function updateRollos(){
   }
 }
 
-renderer.setAnimationLoop(() => {
-  updateRollos();
-  ctl().update();
-  renderer.render(scene, cam());
-  updateLabels();
-});
+/* Zeichnen nur bei Bedarf: bei Bewegung, Änderungen oder spätestens einmal pro Sekunde */
+ctlP.addEventListener('change', invalidate); ctlO.addEventListener('change', invalidate);
+for (const ev of ['pointerdown', 'pointermove', 'wheel']) stage.addEventListener(ev, invalidate, {passive:true});
+window.addEventListener('pointermove', () => { if (drag || wdrag) invalidate(); }, {passive:true});
+let lastUi = 0, lastFull = 0;
+window.__renders = () => renderer.info.render.frame;
+function frame(t){
+  requestAnimationFrame(frame);
+  if (document.hidden) return;
+  if (ctl().update()) dirty = true;               // Nachlaufen beim Drehen/Zoomen
+  if (dirty || t - lastUi > 500){ updateRollos(); lastUi = t; }
+  if (dirty || t - lastFull > 1000){
+    dirty = false; lastFull = t;
+    renderer.render(scene, cam());
+    updateLabels();
+  }
+}
+requestAnimationFrame(frame);
+document.addEventListener('visibilitychange', invalidate);
 </script>
 
 </body>
