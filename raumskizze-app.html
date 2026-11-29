@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>*,*::before,*::after{box-sizing:border-box}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<title>Raumskizze 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: full-bleed 3D stage, tool bar on top, furniture catalog docked along the bottom, inspector floats above it */
+:root{
+  --bg:#eef2f3; --panel:#ffffff; --fg:#1b2529; --muted:#5f6f76; --line:#d6dfe2;
+  --accent:#0f7c8c; --accent-fg:#ffffff; --accent-soft:#e0f0f2; --danger:#b3412f;
+  --scene:#e6ebed; --ground:#dce3e6; --grid1:#b4c1c6; --grid2:#ccd6da;
+  --f-display:'Space Grotesk', system-ui, sans-serif;
+  --f-body:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#11181b; --panel:#1a2327; --fg:#e4ecee; --muted:#93a4ab; --line:#2b373c;
+  --accent:#3fb4c4; --accent-fg:#05262b; --accent-soft:#173a40; --danger:#e58a76;
+  --scene:#162024; --ground:#1c272b; --grid1:#34454b; --grid2:#25333a; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#11181b; --panel:#1a2327; --fg:#e4ecee; --muted:#93a4ab; --line:#2b373c;
+  --accent:#3fb4c4; --accent-fg:#05262b; --accent-soft:#173a40; --danger:#e58a76;
+  --scene:#162024; --ground:#1c272b; --grid1:#34454b; --grid2:#25333a; color-scheme:dark }
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{height:100%;display:flex;flex-direction:column}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:var(--panel);border-bottom:1px solid var(--line);z-index:5}
+.brand{display:flex;align-items:baseline;gap:6px;font-family:var(--f-display);font-size:18px;margin-right:auto}
+.brand b{font-weight:700;letter-spacing:-.01em}
+.brand span{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:.08em}
+.logo{width:18px;height:18px;align-self:center;border:2.5px solid var(--fg);border-right-color:var(--accent);border-bottom-color:var(--accent);border-radius:3px}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;padding:6px 16px;border-radius:999px;font-family:var(--f-display);font-weight:700;color:var(--muted)}
+.seg button.on{background:var(--accent);color:var(--accent-fg)}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.btn{border:1px solid var(--line);background:var(--panel);padding:7px 12px;border-radius:8px;font-weight:500;font-size:13px;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.btn.warn{border-color:var(--danger);color:var(--danger)}
+
+#stage{position:relative;flex:1;min-height:0;overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.rlabel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;
+  font-size:12px;line-height:1.25;color:#1b2529;background:rgba(255,255,255,.82);padding:3px 8px;border-radius:6px}
+.rlabel b{font-family:var(--f-display);font-weight:700;display:block;font-size:12px}
+.rlabel span{font-variant-numeric:tabular-nums;color:#4b5a60}
+.hint{position:absolute;top:10px;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));
+  pointer-events:none;display:flex}
+.hint span{background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:12px;padding:6px 10px;border-radius:999px;max-width:100%}
+#drawLbl{position:absolute;left:0;top:0;pointer-events:none;background:var(--accent);color:var(--accent-fg);
+  font-weight:600;font-size:12px;padding:4px 8px;border-radius:6px;font-variant-numeric:tabular-nums;transform:translate(12px,-130%)}
+
+.catalog{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;
+  padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:var(--panel);border-top:1px solid var(--line);scrollbar-width:thin}
+.cat{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;padding:8px 4px 6px;
+  border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.cat:hover{border-color:var(--accent)}
+.cat svg{width:40px;height:30px;stroke:var(--fg);fill:none;stroke-width:1.6}
+.cat svg .a{stroke:var(--accent)}
+.cat b{font-weight:600;font-size:12px}
+.cat i{font-style:normal;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+#insp{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(var(--catH,110px) + 12px);width:290px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.12)}
+@media (max-width:560px){ #insp{left:max(16px,env(safe-area-inset-left,0px));width:auto} }
+.ih{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ih h2{margin:0;font-family:var(--f-display);font-size:16px;font-weight:700}
+.ih small{color:var(--muted);font-variant-numeric:tabular-nums}
+.ix{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;padding:2px 4px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);padding:0}
+.sw.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--panel) inset}
+.lbl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.field{display:flex;flex-direction:column;gap:6px}
+.field input[type=text]{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;font:inherit;color:var(--fg)}
+.field input[type=range],#rolloPos{width:100%;accent-color:var(--accent)}
+.field select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;font:inherit;color:var(--fg);max-width:100%}
+.note{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.ha{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.ha::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.ha.on{color:var(--accent)} .ha.on::before{background:var(--accent)}
+.rlabel.rl{font-size:11px;padding:2px 7px;border:1.5px solid #0f7c8c}
+.rlabel.rl.off{border-color:#9aa6ab;color:#5f6f76}
+.gear{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));z-index:6;
+  width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.gear svg{width:22px;height:22px;stroke:var(--fg);fill:none;stroke-width:1.8}
+.app:not(.use) .gear{display:none}
+.gear.home{top:calc(64px + env(safe-area-inset-top,0px))}
+.app.use .bar,.app.use .catalog,.app.use .hint,.app.use .rlabel:not(.rl){display:none!important}
+.app.use #insp{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.rlabel.rl{pointer-events:auto;cursor:pointer}
+.app.use .rlabel.rl{font-size:13px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.empty{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:15px;line-height:1.5;pointer-events:none}
+.empty p{max-width:30ch;margin:0}
+.toast{position:absolute;left:50%;top:52px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;max-width:calc(100% - 32px)}
+</style>
+
+</head>
+<body>
+<div class="app use" id="app">
+  <header class="bar">
+    <div class="brand"><span class="logo" aria-hidden="true"></span><b>Raumskizze</b><span>3D</span></div>
+    <div class="seg" role="group" aria-label="Ansicht">
+      <button id="v2d" type="button">2D</button>
+      <button id="v3d" type="button" class="on">3D</button>
+    </div>
+    <div class="tools">
+      <button id="toolRoom" class="btn" type="button">＋ Raum zeichnen</button>
+      <button id="btnPlan" class="btn" type="button">Grundriss-Bild</button>
+      <button id="btnWalls" class="btn" type="button">Wände: hoch</button>
+      <button id="btnReset" class="btn" type="button">Leeren</button>
+      <button id="btnDone" class="btn on" type="button">✓ Fertig</button>
+    </div>
+  </header>
+  <main id="stage">
+    <button id="btnEdit" class="gear" type="button" aria-label="Einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+    <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
+    <div id="empty" class="empty" hidden><p>Noch kein Bild hinterlegt. Tippe oben rechts auf das Zahnrad und lade unter „Grundriss-Bild“ dein Bild hoch.</p></div>
+    <canvas id="c" tabindex="0" aria-label="3D-Ansicht des Raumplans"></canvas>
+    <div id="labels"></div>
+    <div class="hint"><span id="hint"></span></div>
+    <div id="drawLbl" hidden></div>
+    <aside id="insp" hidden></aside>
+    <nav class="catalog" id="catalog" aria-label="Möbelkatalog"></nav>
+  </main>
+</div>
+<input type="file" id="filePlan" accept="image/*" hidden>
+<input type="file" id="filePic" accept="image/*" hidden>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = s => document.querySelector(s);
+const canvas = $('#c'), stage = $('#stage'), insp = $('#insp');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = (v, d=2) => v.toLocaleString('de-DE', {minimumFractionDigits:d, maximumFractionDigits:d});
+const uid = () => Math.random().toString(36).slice(2, 9);
+const snap = (v, s=0.05) => Math.round(v / s) * s;
+
+/* ---------- Katalog ---------- */
+const T = {
+  sofa:    {name:'Sofa',           w:2.0, d:0.9,  color:'#5b7c8a', icon:'<rect x="5" y="6" width="30" height="18" rx="2"/><path class="a" d="M5 10h30M9 10v14M31 10v14"/>'},
+  bett:    {name:'Doppelbett',     w:1.6, d:2.1,  color:'#8aa39b', icon:'<rect x="9" y="2" width="22" height="26" rx="1"/><path class="a" d="M12 5h7v4h-7zM21 5h7v4h-7zM9 13h22"/>'},
+  tisch:   {name:'Esstisch',       w:1.6, d:0.9,  color:'#b98b5e', icon:'<rect x="6" y="8" width="28" height="14" rx="1"/><path class="a" d="M10 4h6M24 4h6M10 26h6M24 26h6"/>'},
+  stuhl:   {name:'Stuhl',          w:0.45,d:0.5,  color:'#3e4a52', icon:'<rect x="12" y="8" width="16" height="16" rx="2"/><path class="a" d="M12 8h16"/>'},
+  schrank: {name:'Kleiderschrank', w:1.2, d:0.6,  color:'#e8e4dc', icon:'<rect x="4" y="9" width="32" height="13"/><path class="a" d="M20 9v13"/>'},
+  kueche:  {name:'Küchenzeile',    w:2.4, d:0.6,  color:'#f1f1ee', icon:'<rect x="2" y="9" width="36" height="13"/><circle class="a" cx="12" cy="15.5" r="3"/><rect class="a" x="22" y="12" width="9" height="7"/>'},
+  tv:      {name:'TV-Board',       w:1.8, d:0.4,  color:'#6d4f3a', icon:'<rect x="4" y="12" width="32" height="9"/><path class="a" d="M10 10h20"/>'},
+  teppich: {name:'Teppich',        w:2.0, d:1.4,  color:'#c4664f', icon:'<rect x="4" y="5" width="32" height="20"/><rect class="a" x="9" y="9" width="22" height="12"/>'},
+  pflanze: {name:'Pflanze',        w:0.5, d:0.5,  color:'#4f8a4c', icon:'<circle cx="20" cy="15" r="10"/><path class="a" d="M20 7v16M13 12l7 4 7-4"/>'},
+  lampe:   {name:'Stehlampe',      w:0.4, d:0.4,  color:'#e9d8b4', icon:'<circle cx="20" cy="15" r="9"/><circle class="a" cx="20" cy="15" r="3"/>'},
+  rollo:   {name:'Rollo',          w:1.2, d:0.12, color:'#d9dcdf', icon:'<rect x="6" y="4" width="28" height="22"/><path class="a" d="M6 9h28M6 13h28M6 17h28"/>'},
+  bild:    {name:'Bild',           w:0.8, d:0.05, color:'#2b2b2b', icon:'<rect x="7" y="5" width="26" height="20"/><path class="a" d="M10 22l7-8 5 5 3-3 5 6"/>'},
+};
+const COLORS = ['#5b7c8a','#8aa39b','#c4664f','#d9a441','#b98b5e','#6d4f3a','#e8e4dc','#3e4a52','#8e6c9e','#f1f1ee'];
+const FLOORS = ['#d8c3a2','#b88c62','#8d6a4b','#c9d3d6','#e4e0d8','#9fa8a3','#d6b8a8'];
+
+/* ---------- Zustand ---------- */
+const KEY = 'raumskizze-v1';
+function samplePainting(){
+  const cv = document.createElement('canvas'); cv.width = 600; cv.height = 420;
+  const g = cv.getContext('2d');
+  const gr = g.createLinearGradient(0,0,0,420); gr.addColorStop(0,'#f3d9b1'); gr.addColorStop(1,'#d98c5f');
+  g.fillStyle = gr; g.fillRect(0,0,600,420);
+  g.fillStyle = '#f7efe2'; g.beginPath(); g.arc(420,150,70,0,Math.PI*2); g.fill();
+  g.fillStyle = '#2f5d62'; g.beginPath(); g.moveTo(0,420); g.lineTo(0,290); g.lineTo(170,190); g.lineTo(330,300); g.lineTo(460,230); g.lineTo(600,320); g.lineTo(600,420); g.fill();
+  g.fillStyle = '#1e3d40'; g.beginPath(); g.moveTo(0,420); g.lineTo(0,350); g.lineTo(220,300); g.lineTo(420,370); g.lineTo(600,340); g.lineTo(600,420); g.fill();
+  return cv.toDataURL('image/jpeg', 0.85);
+}
+function sample(){
+  return {
+    rooms:[
+      {id:'r1', name:'Wohnzimmer',   x1:-5, z1:-2.5, x2:1, z2:2.5, color:'#d8c3a2'},
+      {id:'r2', name:'Schlafzimmer', x1:1,  z1:-2.5, x2:5, z2:2.5, color:'#c9d3d6'},
+    ],
+    items:[
+      {id:uid(), type:'rollo',   x:-5,   z:0,     rot:Math.PI/2, color:'#d9dcdf'},
+      {id:uid(), type:'rollo',   x:5,    z:-1.0,  rot:Math.PI/2, color:'#d9dcdf'},
+    ],
+    plan:null, low:false,
+  };
+}
+function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.rooms && s.items) return s; } catch(e){} return null; }
+let saveWarned = false;
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch(e){ if(!saveWarned){ toast('Speicher voll: große Bilder werden nicht dauerhaft gespeichert.'); saveWarned = true; } }
+}
+let state = load() || sample();
+state.items = state.items.filter(i => i.type === 'rollo' || i.type === 'bild');   // Möbel entfernt, Bild-Symbole bleiben
+
+/* ---------- Three.js Grundgerüst ---------- */
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f94, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(6, 14, 5); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left:-16, right:16, top:16, bottom:-16, near:1, far:40});
+sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+
+const groundMat = new THREE.MeshStandardMaterial({roughness:1});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), groundMat);
+ground.rotation.x = -Math.PI/2; ground.position.y = -0.01;
+scene.add(ground);
+let grid = null;
+function applyTheme(){
+  scene.background = new THREE.Color(css('--scene'));
+  groundMat.color.set(css('--ground'));
+  if (grid){ scene.remove(grid); grid.geometry.dispose(); }
+  grid = new THREE.GridHelper(40, 80, css('--grid1'), css('--grid2'));
+  grid.position.y = -0.005; scene.add(grid);
+  if (selHelper) selHelper.material.color.set(css('--accent'));
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+
+const persp = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+ortho.position.set(0, 40, 0.0001);
+
+const floorPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+
+const roomsG = new THREE.Group(), wallsG = new THREE.Group(), itemsG = new THREE.Group();
+scene.add(roomsG, wallsG, itemsG);
+let planMesh = null, previewMesh = null, selHelper = null;
+
+/* Eigene Zeiger-Logik zuerst registrieren, damit sie vor OrbitControls läuft */
+canvas.addEventListener('pointerdown', onDown);
+
+const ctlP = new OrbitControls(persp, canvas);
+ctlP.enableDamping = true; ctlP.dampingFactor = 0.08;
+ctlP.maxPolarAngle = Math.PI/2 - 0.04; ctlP.minDistance = 2; ctlP.maxDistance = 45;
+ctlP.touches = {ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN};
+
+const ctlO = new OrbitControls(ortho, canvas);
+ctlO.enableRotate = false; ctlO.screenSpacePanning = true; ctlO.enableDamping = true; ctlO.dampingFactor = 0.12;
+ctlO.minZoom = 0.35; ctlO.maxZoom = 6;
+ctlO.mouseButtons = {LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN};
+ctlO.touches = {ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN};
+
+let mode = '3d', tool = 'select', useMode = true;
+const cam = () => mode === '3d' ? persp : ortho;
+const ctl = () => mode === '3d' ? ctlP : ctlO;
+
+/* ---------- Bausteine ---------- */
+const matCache = new Map();
+function mat(color, opts={}){
+  const k = color + JSON.stringify(opts);
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({color, roughness:0.75, ...opts}));
+  return matCache.get(k);
+}
+const texCache = new Map();
+function tex(url){
+  if (!texCache.has(url)){ const t = new THREE.TextureLoader().load(url); t.colorSpace = THREE.SRGBColorSpace; texCache.set(url, t); }
+  return texCache.get(url);
+}
+function box(w,h,d,m,x,y,z){
+  const me = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m);
+  me.position.set(x,y,z); me.castShadow = true; me.receiveShadow = true; return me;
+}
+function cyl(rt,rb,h,m,x,y,z,seg=24){
+  const me = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), m);
+  me.position.set(x,y,z); me.castShadow = true; me.receiveShadow = true; return me;
+}
+const shade = (hex, f) => '#' + new THREE.Color(hex).multiplyScalar(f).getHexString();
+
+const BUILD = {
+  sofa(g,it){ const {w,d}=dims(it), c=mat(it.color), c2=mat(shade(it.color,1.12));
+    g.add(box(w,0.22,d,c,0,0.17,0));
+    g.add(box(w-0.36,0.14,d-0.22,c2,0,0.35,0.08));
+    g.add(box(w,0.48,0.2,c,0,0.52,-d/2+0.1));
+    g.add(box(0.18,0.62,d,c,-w/2+0.09,0.31,0), box(0.18,0.62,d,c,w/2-0.09,0.31,0));
+    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(cyl(0.025,0.025,0.06,mat('#2a2a2a'),sx*(w/2-0.1),0.03,sz*(d/2-0.1),8)); },
+  bett(g,it){ const {w,d}=dims(it), wood=mat('#a07c58'), white=mat('#f4f2ee'), c=mat(it.color);
+    g.add(box(w,0.28,d,wood,0,0.14,0));
+    g.add(box(w-0.08,0.2,d-0.1,white,0,0.38,0.03));
+    g.add(box(w,0.95,0.08,c,0,0.475,-d/2+0.04));
+    g.add(box(w*0.36,0.12,0.36,white,-w*0.22,0.54,-d/2+0.32), box(w*0.36,0.12,0.36,white,w*0.22,0.54,-d/2+0.32));
+    g.add(box(w-0.04,0.06,d*0.58,c,0,0.5,d/2-d*0.29-0.02)); },
+  tisch(g,it){ const {w,d}=dims(it), c=mat(it.color), l=mat(shade(it.color,0.7));
+    g.add(box(w,0.04,d,c,0,0.73,0));
+    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(0.06,0.71,0.06,l,sx*(w/2-0.08),0.355,sz*(d/2-0.08))); },
+  stuhl(g,it){ const c=mat(it.color), l=mat('#8a8f94');
+    g.add(box(0.45,0.05,0.45,c,0,0.46,0.02));
+    g.add(box(0.45,0.42,0.04,c,0,0.69,-0.21));
+    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(0.03,0.44,0.03,l,sx*0.2,0.22,sz*0.2)); },
+  schrank(g,it){ const {w,d}=dims(it), c=mat(it.color), dark=mat('#555b5f');
+    g.add(box(w,2.1,d,c,0,1.05,0));
+    g.add(box(0.008,2.0,0.01,dark,0,1.05,d/2+0.003));
+    g.add(box(0.02,0.25,0.03,dark,-0.05,1.1,d/2+0.015), box(0.02,0.25,0.03,dark,0.05,1.1,d/2+0.015)); },
+  kueche(g,it){ const {w,d}=dims(it), c=mat(it.color), top=mat('#4a4f52'), steel=mat('#b9c0c4',{metalness:0.6,roughness:0.3});
+    g.add(box(w,0.86,d,c,0,0.43,0));
+    g.add(box(w,0.04,d+0.02,top,0,0.88,0.01));
+    g.add(box(0.5,0.02,0.38,steel,-w*0.2,0.905,0.02));
+    for (let i=0;i<4;i++) g.add(cyl(0.08,0.08,0.012,mat('#1d1f21'),w*0.18+(i%2)*0.22,0.906,-0.1+Math.floor(i/2)*0.22));
+    g.add(box(w,0.7,0.35,c,0,1.85,-d/2+0.175)); },
+  tv(g,it){ const {w,d}=dims(it), c=mat(it.color), black=mat('#141618',{roughness:0.35});
+    g.add(box(w,0.45,d,c,0,0.225,0));
+    g.add(box(1.25,0.72,0.05,black,0,0.45+0.06+0.36,-0.08));
+    g.add(box(0.3,0.06,0.2,black,0,0.48,-0.08)); },
+  teppich(g,it){ const {w,d}=dims(it); const m = box(w,0.012,d,mat(it.color,{roughness:1}),0,0.006,0); m.castShadow=false; g.add(m);
+    const inner = box(w-0.3,0.013,d-0.3,mat(shade(it.color,1.18),{roughness:1}),0,0.0068,0); inner.castShadow=false; g.add(inner); },
+  pflanze(g,it){ g.add(cyl(0.17,0.13,0.34,mat('#b5653f'),0,0.17,0));
+    const leaf = mat(it.color,{flatShading:true});
+    const a = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32,1), leaf); a.position.set(0,0.72,0); a.castShadow=true;
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22,1), leaf); b.position.set(0.1,1.0,0.05); b.castShadow=true;
+    g.add(a,b); },
+  lampe(g,it){ const metal=mat('#3a3d40',{metalness:0.5,roughness:0.4});
+    g.add(cyl(0.15,0.15,0.03,metal,0,0.015,0), cyl(0.015,0.015,1.5,metal,0,0.78,0));
+    const sh = cyl(0.12,0.22,0.3,mat(it.color,{emissive:new THREE.Color(it.color),emissiveIntensity:0.35,side:THREE.DoubleSide}),0,1.58,0,28);
+    sh.geometry = new THREE.CylinderGeometry(0.12,0.22,0.3,28,1,true); g.add(sh);
+    const pl = new THREE.PointLight(0xffd9a0, 1.2, 4, 2); pl.position.set(0,1.5,0); g.add(pl); },
+  rollo(g,it){ const {w}=dims(it), fw=0.06, frame=mat('#eef0f1');
+    g.add(box(w,fw,0.18,frame,0,RY0+fw/2,0), box(w,fw,0.18,frame,0,RY0+RH-fw/2,0),
+          box(fw,RH,0.18,frame,-w/2+fw/2,RY0+RH/2,0), box(fw,RH,0.18,frame,w/2-fw/2,RY0+RH/2,0));
+    const glass = box(w-2*fw,RH-2*fw,0.17,mat('#a9cfe0',{roughness:0.15,metalness:0.1}),0,RY0+RH/2,0); glass.castShadow=false; g.add(glass);
+    g.add(box(w+0.04,0.18,0.24,mat(shade(it.color,0.9)),0,RY0+RH+0.09,0));
+    const sh = box(w-2*fw,1,0.19,mat(it.color,{roughness:0.55}),0,0,0); sh.name='shutter'; g.add(sh);
+    setShutter(sh, rolloPos(it)); g.userData.pos = rolloPos(it); },
+  bild(g,it){ const {w,h}=dims(it), fr=mat(it.color);
+    const y = 1.5;
+    g.add(box(w,h,0.04,fr,0,y,0));
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(w-0.08,h-0.08), new THREE.MeshStandardMaterial({map:tex(it.img), roughness:0.6}));
+    pic.position.set(0,y,0.021); g.add(pic); },
+};
+function dims(it){
+  const t = T[it.type];
+  if (it.type === 'bild') return {w:it.w, d:0.05, h:it.h};
+  return {w:it.w ?? t.w, d:it.d ?? t.d};
+}
+
+/* ---------- Home Assistant: Rollos (cover.*) ---------- */
+const RY0 = 0.9, RH = 1.35;           // Fensterbrüstung und Fensterhöhe in Metern
+const rolloLabels = new Map();
+let HASS = null;                       // aktuelles hass-Objekt des Home-Assistant-Dashboards (falls eingebettet)
+function readHass(){
+  try { if (window.parent === window) return null; const ha = window.parent.document.querySelector('home-assistant'); return (ha && ha.hass) || null; }
+  catch(e){ return null; }          // anderer Ursprung: kein Zugriff
+}
+HASS = readHass();
+function haCovers(){
+  if (!HASS) return [];
+  return Object.values(HASS.states).filter(s => s.entity_id.startsWith('cover.'))
+    .map(s => ({id:s.entity_id, name:s.attributes.friendly_name || s.entity_id}))
+    .sort((a,b) => a.name.localeCompare(b.name, 'de'));
+}
+const demoPos = new Map();
+function coverObj(it){ return HASS && it.entity ? HASS.states[it.entity] || null : null; }
+function rolloPos(it){
+  const s = coverObj(it);
+  if (s){ const p = s.attributes.current_position; if (typeof p === 'number') return p;
+          return s.state === 'closed' ? 0 : s.state === 'open' ? 100 : 50; }
+  return demoPos.get(it.id) ?? 100;
+}
+function rolloText(it){
+  const s = coverObj(it);
+  if (it.entity && HASS && !s) return 'Entität nicht gefunden';
+  const pos = rolloPos(it);
+  const st = s ? ({opening:'öffnet …', closing:'schließt …', open:'offen', closed:'geschlossen', unavailable:'nicht erreichbar'}[s.state] || s.state) : (pos === 0 ? 'geschlossen' : 'offen');
+  return `${pos} % offen · ${st}`;
+}
+function coverCmd(it, service, data={}){
+  if (HASS && it.entity){
+    try {
+      const r = HASS.callService('cover', service, {entity_id:it.entity, ...data});
+      if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen')));
+    } catch(err){ toast('Home Assistant: Befehl fehlgeschlagen'); }
+    return;
+  }
+  const target = service === 'open_cover' ? 100 : service === 'close_cover' ? 0 : service === 'set_cover_position' ? data.position : null;
+  if (target != null) demoPos.set(it.id, target);
+  if (!HASS) toast('Vorschau: Im Home-Assistant-Dashboard fährt hier das echte Rollo.');
+}
+function setShutter(sh, pos){
+  const inner = RH - 0.12, h = Math.max(0.001, (1 - pos/100) * inner);
+  sh.scale.y = h; sh.position.y = RY0 + RH - 0.06 - h/2; sh.visible = pos < 99.5;
+}
+const keyOf = t => String(t).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
+function roomsAt(x, z, tol=0.25){
+  return state.rooms.filter(r => { const n = norm(r); return x >= n.a-tol && x <= n.c+tol && z >= n.b-tol && z <= n.d+tol; });
+}
+function autoAssign(){
+  const covers = haCovers();
+  if (!covers.length){ toast('In Home Assistant wurden keine Rollos (cover.*) gefunden.'); return; }
+  const used = new Set(state.items.filter(i => i.entity).map(i => i.entity));
+  let n = 0, open = 0;
+  for (const it of state.items.filter(i => (i.type === 'rollo' || i.type === 'bild') && !i.entity)){
+    const names = roomsAt(it.x, it.z).map(r => keyOf(r.name)).filter(k => k.length > 2);
+    const hit = covers.find(c => !used.has(c.id) && names.some(k => keyOf(c.name).includes(k) || keyOf(c.id).includes(k)));
+    if (hit){ it.entity = hit.id; used.add(hit.id); n++; } else open++;
+  }
+  save(); buildItems(); if (sel) select(sel);
+  toast(n ? `${n} Rollo${n>1?'s':''} zugeordnet${open ? `, ${open} ohne passenden Namen` : ''}. Bitte kurz prüfen.`
+          : 'Kein Rollo passt zu einem Raumnamen. Wähle es bitte von Hand aus.');
+}
+function wallSegments(){
+  const out = [];
+  for (const r of state.rooms){ const {a,b,c,d} = norm(r); out.push([a,b,c,b],[a,d,c,d],[a,b,a,d],[c,b,c,d]); }
+  return out;
+}
+function snapToWall(it){
+  let best = null, bd = 0.6;
+  for (const [x1,z1,x2,z2] of wallSegments()){
+    if (Math.abs(z1 - z2) < 1e-6){
+      if (it.x < Math.min(x1,x2) || it.x > Math.max(x1,x2)) continue;
+      const dd = Math.abs(it.z - z1); if (dd < bd){ bd = dd; best = {x:it.x, z:z1, rot:0}; }
+    } else {
+      if (it.z < Math.min(z1,z2) || it.z > Math.max(z1,z2)) continue;
+      const dd = Math.abs(it.x - x1); if (dd < bd){ bd = dd; best = {x:x1, z:it.z, rot:Math.PI/2}; }
+    }
+  }
+  if (!best) return false;
+  it.x = best.x; it.z = best.z; it.rot = best.rot; return true;
+}
+
+/* ---------- Szene aus Zustand aufbauen ---------- */
+const WALL_T = 0.12;
+const wallSide = new THREE.MeshStandardMaterial({color:'#f3f0ea', roughness:0.9});
+const wallTop = new THREE.MeshStandardMaterial({color:'#39424a', roughness:0.9});
+const wallMats = [wallSide, wallSide, wallTop, wallSide, wallSide, wallSide];
+
+function clear(g){ while (g.children.length){ const c = g.children.pop(); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } }
+function norm(r){ return {a:Math.min(r.x1,r.x2), b:Math.min(r.z1,r.z2), c:Math.max(r.x1,r.x2), d:Math.max(r.z1,r.z2)}; }
+
+function buildRooms(){
+  clear(roomsG); clear(wallsG);
+  const H = state.low ? 1.0 : 2.6;
+  const segs = new Map();
+  for (const r of state.rooms){
+    const {a,b,c,d} = norm(r);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(c-a, d-b), mat(r.color,{roughness:0.85}));
+    fl.rotation.x = -Math.PI/2; fl.position.set((a+c)/2, 0.002, (b+d)/2); fl.receiveShadow = true;
+    fl.userData.roomId = r.id; roomsG.add(fl);
+    for (const e of [[a,b,c,b],[a,d,c,d],[a,b,a,d],[c,b,c,d]]){
+      const k = e.map(v => v.toFixed(2)).join(',');
+      if (!segs.has(k)) segs.set(k, e);
+    }
+  }
+  for (const [x1,z1,x2,z2] of segs.values()){
+    const horiz = Math.abs(z1 - z2) < 1e-6;
+    const len = (horiz ? Math.abs(x2-x1) : Math.abs(z2-z1)) + WALL_T;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(horiz ? len : WALL_T, H, horiz ? WALL_T : len), wallMats);
+    m.position.set((x1+x2)/2, H/2, (z1+z2)/2); m.castShadow = true; m.receiveShadow = true;
+    wallsG.add(m);
+  }
+  buildLabels();
+}
+function buildItem(it){
+  const g = new THREE.Group(); g.userData.id = it.id;
+  BUILD[it.type](g, it);
+  g.position.set(it.x, 0, it.z); g.rotation.y = it.rot;
+  g.visible = !(useMode && it.type === 'rollo');
+  return g;
+}
+function buildItems(){
+  clear(itemsG);
+  for (const it of state.items) itemsG.add(buildItem(it));
+}
+function rebuildItem(it){
+  const old = itemsG.children.find(g => g.userData.id === it.id);
+  if (old){ itemsG.remove(old); old.traverse(o => o.geometry && o.geometry.dispose()); }
+  itemsG.add(buildItem(it));
+}
+function buildPlan(){
+  if (planMesh){ scene.remove(planMesh); planMesh.geometry.dispose(); planMesh = null; }
+  const p = state.plan; if (!p) return;
+  const h = p.width / p.aspect;
+  planMesh = new THREE.Mesh(new THREE.PlaneGeometry(p.width, h),
+    new THREE.MeshBasicMaterial({map:tex(p.img), transparent:true, opacity:useMode ? 1 : (p.opacity ?? 0.6), depthWrite:false}));
+  planMesh.rotation.x = -Math.PI/2; planMesh.position.set(p.x ?? 0, 0.015, p.z ?? 0); planMesh.renderOrder = 2;
+  scene.add(planMesh);
+}
+
+/* ---------- Raumbeschriftung ---------- */
+const labelsEl = $('#labels'); let labels = [];
+function buildLabels(){
+  labelsEl.innerHTML = ''; labels = []; rolloLabels.clear();
+  for (const r of state.rooms){
+    const {a,b,c,d} = norm(r);
+    const el = document.createElement('div'); el.className = 'rlabel';
+    el.innerHTML = `<b></b><span>${fmt((c-a)*(d-b),1)} m²</span>`;
+    el.querySelector('b').textContent = r.name;
+    labelsEl.appendChild(el);
+    labels.push({el, v:new THREE.Vector3((a+c)/2, 0.05, (b+d)/2)});
+  }
+}
+const tmpV = new THREE.Vector3();
+function updateLabels(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  for (const l of labels){
+    tmpV.copy(l.v).project(cam());
+    const vis = tmpV.z < 1 && tmpV.z > -1;
+    l.el.style.display = vis ? '' : 'none';
+    l.el.style.transform = `translate(${(tmpV.x+1)/2*w}px, ${(1-tmpV.y)/2*h}px) translate(-50%,-50%)`;
+  }
+}
+
+/* ---------- Auswahl ---------- */
+let sel = null; // {kind:'item'|'room'|'plan', id}
+function findItem(id){ return state.items.find(i => i.id === id); }
+function findRoom(id){ return state.rooms.find(r => r.id === id); }
+function select(s){
+  sel = s;
+  if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
+  let obj = null;
+  if (s?.kind === 'item') obj = itemsG.children.find(g => g.userData.id === s.id);
+  if (s?.kind === 'room') obj = roomsG.children.find(g => g.userData.roomId === s.id);
+  if (s?.kind === 'plan') obj = planMesh;
+  if (obj){ selHelper = new THREE.BoxHelper(obj, css('--accent')); selHelper.material.depthTest = false; selHelper.renderOrder = 5; scene.add(selHelper); }
+  renderInspector();
+}
+function refreshHelper(){
+  if (!selHelper || !sel) return;
+  let obj = sel.kind === 'item' ? itemsG.children.find(g => g.userData.id === sel.id)
+          : sel.kind === 'room' ? roomsG.children.find(g => g.userData.roomId === sel.id) : planMesh;
+  if (obj){ selHelper.setFromObject(obj); }
+}
+
+/* ---------- Inspector ---------- */
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function swatches(list, cur, act){
+  return `<div class="row">${list.map(c => `<button type="button" class="sw${c===cur?' on':''}" style="background:${c}" data-act="${act}" data-v="${c}" aria-label="Farbe ${c}"></button>`).join('')}</div>`;
+}
+function haHtml(it, label){
+  const covers = haCovers();
+  let h = `<div class="ih"><span class="ha${HASS ? ' on' : ''}">${HASS ? 'Mit Home Assistant verbunden' : 'Vorschau ohne Home Assistant'}</span></div>`;
+  h += HASS
+    ? `<div class="field"><label class="lbl" for="rolloEnt">${label}</label>
+        <select id="rolloEnt"><option value="">– nicht zugeordnet –</option>${covers.map(c => `<option value="${esc(c.id)}"${c.id===it.entity?' selected':''}>${esc(c.name)}</option>`).join('')}${it.entity && !covers.some(c => c.id===it.entity) ? `<option value="${esc(it.entity)}" selected>${esc(it.entity)} (fehlt)</option>` : ''}</select></div>`
+    : `<p class="note">Öffne den Raumplaner im Home-Assistant-Dashboard. Dann kannst du hier deine echten Rollos auswählen.</p>`;
+  if (it.type === 'rollo' || it.entity) h += `<div class="field"><div class="ih"><label class="lbl" for="rolloPos">Stellung</label><small id="rolloStat">${esc(rolloText(it))}</small></div>
+      <input id="rolloPos" type="range" min="0" max="100" step="1" value="${rolloPos(it)}"></div>
+    <div class="row"><button class="btn" data-act="cv-open">▲ Auf</button><button class="btn" data-act="cv-stop">■ Stopp</button><button class="btn" data-act="cv-close">▼ Zu</button></div>`;
+  if (HASS && it.type === 'rollo') h += '<div class="row"><button class="btn" data-act="cv-auto">Alle Rollos automatisch zuordnen</button></div>';
+  return h;
+}
+function renderInspector(){
+  if (!sel){ insp.hidden = true; return; }
+  let html = '';
+  if (sel.kind === 'item'){
+    const it = findItem(sel.id); if (!it){ insp.hidden = true; return; }
+    const t = T[it.type], dm = dims(it);
+    if (useMode && (it.type === 'rollo' || it.type === 'bild')){
+      const name = coverObj(it)?.attributes.friendly_name || (it.entity ? it.entity : 'Rollo (nicht zugeordnet)');
+      insp.innerHTML = `<div class="ih"><h2>${esc(name)}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+        <div class="field"><div class="ih"><label class="lbl" for="rolloPos">Stellung</label><small id="rolloStat">${esc(rolloText(it))}</small></div>
+          <input id="rolloPos" type="range" min="0" max="100" step="1" value="${rolloPos(it)}"></div>
+        <div class="row"><button class="btn" data-act="cv-open">▲ Auf</button><button class="btn" data-act="cv-stop">■ Stopp</button><button class="btn" data-act="cv-close">▼ Zu</button></div>
+        ${it.entity ? '' : '<p class="note">Dieses Rollo ist noch keinem Rollo in Home Assistant zugeordnet. Tippe auf das Zahnrad und wähle es aus.</p>'}`;
+      insp.hidden = false; return;
+    }
+    html = `<div class="ih"><h2>${t.name}</h2><small>${fmt(dm.w)} × ${fmt(it.type==='bild'?dm.h:dm.d)} m</small><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+      <div class="row"><button class="btn" data-act="rot">↻ Drehen 90°</button><button class="btn" data-act="dup">Duplizieren</button><button class="btn warn" data-act="del">Löschen</button></div>`;
+    if (it.type === 'bild'){
+      html += haHtml(it, 'Dieses Symbol steuert');
+      html += `<div class="field"><span class="lbl">Breite</span><input id="picW" type="range" min="0.3" max="2.4" step="0.05" value="${it.w}"></div>
+        <div class="row"><button class="btn" data-act="pic">Anderes Bild wählen</button></div>
+        <div class="field"><span class="lbl">Rahmen</span>${swatches(['#2b2b2b','#f4f2ee','#b98b5e','#c9a24a'], it.color, 'color')}</div>`;
+    } else if (it.type === 'rollo'){
+      html += haHtml(it, 'Rollo in Home Assistant');
+      html += `<div class="field"><span class="lbl">Farbe Behang</span>${swatches(['#d9dcdf','#f1f1ee','#5d6266','#8d6a4b'], it.color, 'color')}</div>`;
+    } else {
+      html += `<div class="field"><span class="lbl">Farbe</span>${swatches(COLORS, it.color, 'color')}</div>`;
+    }
+  } else if (sel.kind === 'room'){
+    const r = findRoom(sel.id); if (!r){ insp.hidden = true; return; }
+    const {a,b,c,d} = norm(r);
+    html = `<div class="ih"><h2>Raum</h2><small>${fmt(c-a)} × ${fmt(d-b)} m · ${fmt((c-a)*(d-b),1)} m²</small><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+      <div class="field"><label class="lbl" for="roomName">Name</label><input id="roomName" type="text" value="${esc(r.name)}"></div>
+      <div class="field"><span class="lbl">Bodenbelag</span>${swatches(FLOORS, r.color, 'floor')}</div>
+      <div class="row"><button class="btn warn" data-act="delroom">Raum löschen</button></div>`;
+  } else if (sel.kind === 'plan'){
+    const p = state.plan; if (!p){ insp.hidden = true; return; }
+    html = `<div class="ih"><h2>Grundriss-Bild</h2><small id="planInfo">${fmt(p.width,1)} m breit</small><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+      <div class="field"><label class="lbl" for="planW">Maßstab (Breite in Metern)</label><input id="planW" type="range" min="3" max="30" step="0.1" value="${p.width}"></div>
+      <div class="field"><label class="lbl" for="planO">Deckkraft</label><input id="planO" type="range" min="0.15" max="1" step="0.05" value="${p.opacity ?? 0.6}"></div>
+      <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
+  }
+  insp.innerHTML = html; insp.hidden = false;
+}
+insp.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'close') return select(null);
+  if (sel?.kind === 'item'){
+    const it = findItem(sel.id);
+    if (act === 'rot'){ it.rot = (it.rot - Math.PI/2) % (Math.PI*2); rebuildItem(it); }
+    if (act === 'dup'){ const n = {...it, id:uid(), x:snap(it.x+0.4), z:snap(it.z+0.4)}; state.items.push(n); itemsG.add(buildItem(n)); save(); return select({kind:'item', id:n.id}); }
+    if (act === 'del'){ state.items = state.items.filter(i => i !== it); buildItems(); save(); return select(null); }
+    if (act === 'color'){ it.color = b.dataset.v; rebuildItem(it); }
+    if (act === 'pic'){ picTarget = it.id; $('#filePic').click(); return; }
+    if (act === 'cv-open'){ coverCmd(it, 'open_cover'); return; }
+    if (act === 'cv-close'){ coverCmd(it, 'close_cover'); return; }
+    if (act === 'cv-stop'){ coverCmd(it, 'stop_cover'); return; }
+    if (act === 'cv-auto'){ autoAssign(); return; }
+  }
+  if (sel?.kind === 'room'){
+    const r = findRoom(sel.id);
+    if (act === 'floor'){ r.color = b.dataset.v; buildRooms(); }
+    if (act === 'delroom'){ state.rooms = state.rooms.filter(x => x !== r); buildRooms(); save(); return select(null); }
+  }
+  if (sel?.kind === 'plan'){
+    if (act === 'planNew'){ $('#filePlan').click(); return; }
+    if (act === 'planDel'){ state.plan = null; buildPlan(); save(); return select(null); }
+  }
+  save(); select(sel);
+});
+insp.addEventListener('input', e => {
+  if (e.target.id === 'roomName'){ const r = findRoom(sel.id); r.name = e.target.value; buildLabels(); save(); }
+  if (e.target.id === 'picW'){ const it = findItem(sel.id); const asp = it.w / it.h; it.w = +e.target.value; it.h = it.w / asp; rebuildItem(it); refreshHelper(); save(); insp.querySelector('small').textContent = `${fmt(it.w)} × ${fmt(it.h)} m`; }
+  if (e.target.id === 'planW'){ state.plan.width = +e.target.value; buildPlan(); refreshHelper(); $('#planInfo').textContent = `${fmt(state.plan.width,1)} m breit`; save(); }
+  if (e.target.id === 'rolloPos'){ rolloSliding = true; $('#rolloStat').textContent = `${e.target.value} % offen`; }
+  if (e.target.id === 'planO'){ state.plan.opacity = +e.target.value; planMesh.material.opacity = state.plan.opacity; save(); }
+});
+
+let rolloSliding = false;
+insp.addEventListener('change', e => {
+  const it = sel?.kind === 'item' && findItem(sel.id); if (!it) return;
+  if (e.target.id === 'rolloPos'){ rolloSliding = false; coverCmd(it, 'set_cover_position', {position:+e.target.value}); }
+  if (e.target.id === 'rolloEnt'){ it.entity = e.target.value || undefined; save(); rebuildItem(it); select(sel); }
+});
+
+/* ---------- Zeiger: Möbel ziehen, Räume zeichnen, Antippen ---------- */
+const downs = new Set();
+let drag = null;
+function setRay(e){
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left)/r.width)*2 - 1, -((e.clientY - r.top)/r.height)*2 + 1);
+  ray.setFromCamera(ndc, cam());
+}
+function floorPoint(){ const p = new THREE.Vector3(); return ray.ray.intersectPlane(floorPlane, p) ? p : null; }
+function hitItem(){
+  const hits = ray.intersectObjects(itemsG.children, true);
+  for (const h of hits){ let o = h.object; while (o && !o.userData.id) o = o.parent; if (o) return o; }
+  return null;
+}
+function onDown(e){
+  downs.add(e.pointerId);
+  if (downs.size > 1){ if (drag?.type === 'tap') drag = null; return; }
+  setRay(e);
+  const hit = hitItem();
+  if (useMode){
+    if (hit){ const it = findItem(hit.userData.id); if (it) select({kind:'item', id:it.id}); }
+    drag = {type:'tap', sx:e.clientX, sy:e.clientY, pid:e.pointerId, hit:!!hit};
+    return;
+  }
+  if (hit && tool === 'select'){
+    const it = findItem(hit.userData.id); const p = floorPoint();
+    if (sel?.id !== it.id) select({kind:'item', id:it.id});
+    drag = {type:'item', it, obj:hit, off:p ? new THREE.Vector3(it.x - p.x, 0, it.z - p.z) : new THREE.Vector3(), pid:e.pointerId, moved:false};
+    ctl().enabled = false; canvas.setPointerCapture(e.pointerId); return;
+  }
+  if (tool === 'room' && mode === '2d'){
+    const p = floorPoint(); if (!p) return;
+    const a = new THREE.Vector3(snap(p.x,0.1), 0, snap(p.z,0.1));
+    drag = {type:'room', a, b:a.clone(), pid:e.pointerId};
+    ctl().enabled = false; canvas.setPointerCapture(e.pointerId); return;
+  }
+  drag = {type:'tap', sx:e.clientX, sy:e.clientY, pid:e.pointerId};
+}
+canvas.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  if (drag.type === 'item'){
+    setRay(e); const p = floorPoint(); if (!p) return;
+    drag.it.x = snap(p.x + drag.off.x); drag.it.z = snap(p.z + drag.off.z);
+    drag.obj.position.set(drag.it.x, 0, drag.it.z); drag.moved = true; refreshHelper();
+  } else if (drag.type === 'room'){
+    setRay(e); const p = floorPoint(); if (!p) return;
+    drag.b.set(snap(p.x,0.1), 0, snap(p.z,0.1)); showPreview(drag.a, drag.b, e);
+  }
+});
+function endPointer(e){
+  downs.delete(e.pointerId);
+  if (!drag || e.pointerId !== drag.pid) return;
+  const d = drag; drag = null;
+  if (d.type === 'item'){
+    if (d.moved && d.it.type === 'rollo' && snapToWall(d.it)){ rebuildItem(d.it); refreshHelper(); }
+    if (d.moved) save();
+  }
+  if (d.type === 'room'){
+    hidePreview();
+    const w = Math.abs(d.b.x - d.a.x), h = Math.abs(d.b.z - d.a.z);
+    if (w >= 0.8 && h >= 0.8){
+      const r = {id:uid(), name:`Raum ${state.rooms.length + 1}`, x1:d.a.x, z1:d.a.z, x2:d.b.x, z2:d.b.z, color:FLOORS[state.rooms.length % FLOORS.length]};
+      state.rooms.push(r); buildRooms(); save(); select({kind:'room', id:r.id});
+    } else if (w + h > 0.05) toast('Ein Raum muss mindestens 0,8 × 0,8 m groß sein.');
+  }
+  if (d.type === 'tap' && e.type === 'pointerup' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7){
+    if (useMode){ if (!d.hit) select(null); ctl().enabled = true; return; }
+    setRay(e); const p = floorPoint(); let found = null;
+    if (p) for (const r of state.rooms){ const {a,b,c,d:dd} = norm(r); if (p.x>=a && p.x<=c && p.z>=b && p.z<=dd) found = r; }
+    select(found ? {kind:'room', id:found.id} : null);
+  }
+  ctl().enabled = true;
+}
+window.addEventListener('pointerup', endPointer);
+window.addEventListener('pointercancel', endPointer);
+
+const drawLbl = $('#drawLbl');
+function showPreview(a, b, e){
+  const w = Math.abs(b.x-a.x), h = Math.abs(b.z-a.z);
+  if (!previewMesh){
+    previewMesh = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({color:css('--accent'), transparent:true, opacity:0.35, depthWrite:false}));
+    previewMesh.rotation.x = -Math.PI/2; previewMesh.renderOrder = 3; scene.add(previewMesh);
+  }
+  previewMesh.scale.set(Math.max(w,0.01), Math.max(h,0.01), 1);
+  previewMesh.position.set((a.x+b.x)/2, 0.03, (a.z+b.z)/2);
+  const r = stage.getBoundingClientRect();
+  drawLbl.hidden = false; drawLbl.textContent = `${fmt(w)} × ${fmt(h)} m · ${fmt(w*h,1)} m²`;
+  drawLbl.style.transform = `translate(${e.clientX - r.left + 14}px, ${e.clientY - r.top - 40}px)`;
+}
+function hidePreview(){ if (previewMesh){ scene.remove(previewMesh); previewMesh = null; } drawLbl.hidden = true; }
+
+/* ---------- Werkzeugleiste ---------- */
+const hint = $('#hint');
+function updateHint(){
+  hint.textContent = tool === 'room' ? 'Raum zeichnen: Rechteck mit dem Finger aufziehen · Raster 10 cm'
+    : mode === '3d' ? '1 Finger: drehen · 2 Finger: zoomen & verschieben · Möbel antippen und ziehen'
+    : '1 Finger: verschieben · 2 Finger: zoomen · Möbel ziehen zum Platzieren';
+}
+function setMode(m){
+  if (m === mode) return;
+  const t = ctl().target.clone();
+  mode = m;
+  $('#v2d').classList.toggle('on', m === '2d'); $('#v3d').classList.toggle('on', m === '3d');
+  if (m === '2d'){ ctlO.target.set(t.x, 0, t.z); ortho.position.set(t.x, 40, t.z + 0.0001); ortho.updateProjectionMatrix(); }
+  else { if (tool === 'room') setTool('select'); const off = persp.position.clone().sub(ctlP.target); ctlP.target.set(t.x, 0, t.z); persp.position.copy(ctlP.target).add(off); }
+  ctlP.enabled = m === '3d'; ctlO.enabled = m === '2d';
+  updateHint();
+}
+function fitView(){
+  let a, b, c, d;
+  if (state.plan){ const p = state.plan, h = p.width / p.aspect; a = (p.x ?? 0) - p.width/2; c = a + p.width; b = (p.z ?? 0) - h/2; d = b + h; }
+  else if (state.rooms.length){ a=b=Infinity; c=d=-Infinity; for (const r of state.rooms){ const n = norm(r); a=Math.min(a,n.a); b=Math.min(b,n.b); c=Math.max(c,n.c); d=Math.max(d,n.d); } }
+  else return;
+  const cx = (a+c)/2, cz = (b+d)/2;
+  ctlO.target.set(cx, 0, cz); ortho.position.set(cx, 40, cz + 0.0001);
+  ortho.zoom = Math.min((ortho.right - ortho.left) / (c - a), (ortho.top - ortho.bottom) / (d - b));
+  ctlO.minZoom = ortho.zoom * 0.8; ortho.updateProjectionMatrix();
+}
+function fitPersp(){
+  let a, b, c, d;
+  if (state.plan){ const p = state.plan, h = p.width / p.aspect; a = (p.x ?? 0) - p.width/2; c = a + p.width; b = (p.z ?? 0) - h/2; d = b + h; }
+  else if (state.rooms.length){ a=b=Infinity; c=d=-Infinity; for (const r of state.rooms){ const n = norm(r); a=Math.min(a,n.a); b=Math.min(b,n.b); c=Math.max(c,n.c); d=Math.max(d,n.d); } }
+  else { a=-5; b=-3; c=5; d=3; }
+  const cx = (a+c)/2, cz = (b+d)/2, w = c-a, h = d-b;
+  const vfov = persp.fov * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov/2) * persp.aspect);
+  const dist = 1.08 * Math.max((h/2) / Math.tan(vfov/2), (w/2) / Math.tan(hfov/2)) + 0.5;
+  ctlP.target.set(cx, 0, cz);
+  persp.position.set(cx, dist * Math.cos(0.38), cz + dist * Math.sin(0.38));   // leicht gekippt, ca. 22°
+  ctlP.maxDistance = Math.max(45, dist * 2.5);
+  ctlP.update();
+}
+function setUse(v){
+  useMode = v;
+  $('#app').classList.toggle('use', v);
+  roomsG.visible = wallsG.visible = !v;
+  if (planMesh) planMesh.material.opacity = v ? 1 : (state.plan.opacity ?? 0.6);
+  select(null);
+  for (const g of itemsG.children) g.visible = !(v && findItem(g.userData.id)?.type === 'rollo');
+  if (v){ setTool('select'); setMode('3d'); fitPersp(); }
+  else ctlO.minZoom = 0.35;
+  $('#empty').hidden = !(v && !state.plan);
+  updateHint();
+}
+function setTool(t){
+  tool = t; $('#toolRoom').classList.toggle('on', t === 'room');
+  if (t === 'room'){ setMode('2d'); select(null); }
+  updateHint();
+}
+$('#v2d').onclick = () => setMode('2d');
+$('#btnEdit').onclick = () => setUse(false);
+$('#btnDone').onclick = () => setUse(true);
+$('#btnHome').onclick = () => fitPersp();
+$('#v3d').onclick = () => setMode('3d');
+$('#toolRoom').onclick = () => setTool(tool === 'room' ? 'select' : 'room');
+const btnWalls = $('#btnWalls');
+function wallsLabel(){ btnWalls.textContent = state.low ? 'Wände: niedrig' : 'Wände: hoch'; btnWalls.classList.toggle('on', !!state.low); }
+btnWalls.onclick = () => { state.low = !state.low; wallsLabel(); buildRooms(); save(); };
+let resetArm = 0;
+$('#btnReset').onclick = e => {
+  const b = e.currentTarget;
+  if (Date.now() - resetArm < 3000){
+    state = {rooms:[], items:[], plan:null, low:state.low}; resetArm = 0; b.textContent = 'Leeren'; b.classList.remove('warn');
+    select(null); buildRooms(); buildItems(); buildPlan(); save(); toast('Plan geleert. Zeichne einen neuen Raum.'); setTool('room'); return;
+  }
+  resetArm = Date.now(); b.textContent = 'Wirklich leeren?'; b.classList.add('warn');
+  setTimeout(() => { if (resetArm && Date.now() - resetArm >= 3000){ b.textContent = 'Leeren'; b.classList.remove('warn'); resetArm = 0; } }, 3100);
+};
+
+/* ---------- Bilder ---------- */
+function readImage(file, max=1400){
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = rej;
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => rej(new Error('Bild konnte nicht gelesen werden'));
+      img.onload = () => {
+        const s = Math.min(1, max / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.width*s); cv.height = Math.round(img.height*s);
+        const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,cv.width,cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+        res({url:cv.toDataURL('image/jpeg', 0.82), aspect:img.width / img.height});
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+$('#btnPlan').onclick = () => state.plan ? select({kind:'plan'}) : $('#filePlan').click();
+$('#filePlan').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const {url, aspect} = await readImage(f, 1800);
+    const t = ctl().target;
+    state.plan = {img:url, aspect, width:state.plan?.width ?? 10, opacity:state.plan?.opacity ?? 0.6, x:snap(t.x,0.1), z:snap(t.z,0.1)};
+    buildPlan(); save(); setMode('2d'); select({kind:'plan'});
+    toast('Stelle den Maßstab ein und zeichne die Räume nach.');
+  } catch(err){ toast('Das Bild konnte nicht geladen werden. Bitte JPG oder PNG wählen.'); }
+};
+let picTarget = null;
+$('#filePic').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const {url, aspect} = await readImage(f, 1024);
+    const existing = picTarget && findItem(picTarget);
+    if (existing){ existing.img = url; existing.h = existing.w / aspect; rebuildItem(existing); select({kind:'item', id:existing.id}); }
+    else {
+      const w = aspect >= 1 ? 1.0 : 0.7; const t = ctl().target;
+      const it = {id:uid(), type:'bild', x:snap(t.x), z:snap(t.z), rot:0, color:'#2b2b2b', w, h:w/aspect, img:url};
+      state.items.push(it); itemsG.add(buildItem(it)); select({kind:'item', id:it.id});
+      toast('Bild platziert. Ziehe es an eine Wand und drehe es passend.');
+    }
+    save();
+  } catch(err){ toast('Das Bild konnte nicht geladen werden. Bitte JPG oder PNG wählen.'); }
+  picTarget = null;
+};
+
+/* ---------- Katalog ---------- */
+const catalog = $('#catalog');
+catalog.innerHTML = Object.entries(T).filter(([k]) => k === 'rollo' || k === 'bild').map(([k,t]) => `<button type="button" class="cat" data-type="${k}">
+  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
+catalog.addEventListener('click', e => {
+  const b = e.target.closest('.cat'); if (!b) return;
+  const type = b.dataset.type;
+  if (tool === 'room') setTool('select');
+  if (type === 'bild'){ picTarget = null; $('#filePic').click(); return; }
+  const t = ctl().target, tt = T[type];
+  const it = {id:uid(), type, x:snap(t.x), z:snap(t.z), rot:0, color:tt.color};
+  if (type === 'rollo'){ snapToWall(it); if (HASS) toast('Ziehe das Rollo an seine Wand und wähle rechts das passende Rollo aus Home Assistant.'); }
+  state.items.push(it); itemsG.add(buildItem(it)); save(); select({kind:'item', id:it.id});
+});
+new ResizeObserver(() => stage.style.setProperty('--catH', catalog.offsetHeight + 'px')).observe(catalog);
+
+/* ---------- Tastatur ---------- */
+window.addEventListener('keydown', e => {
+  if (e.target.matches('input')) return;
+  if (sel?.kind === 'item' && (e.key === 'Delete' || e.key === 'Backspace')){ insp.querySelector('[data-act="del"]')?.click(); e.preventDefault(); }
+  if (sel?.kind === 'item' && (e.key === 'r' || e.key === 'R')) insp.querySelector('[data-act="rot"]')?.click();
+  if (e.key === 'Escape'){ select(null); if (tool === 'room') setTool('select'); }
+});
+
+/* ---------- Hinweis-Toast ---------- */
+let toastT;
+function toast(msg){
+  let el = $('.toast'); if (!el){ el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role','status'); stage.appendChild(el); }
+  el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3200);
+}
+
+/* ---------- Größe & Schleife ---------- */
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  const a = w / h;
+  persp.aspect = a; persp.updateProjectionMatrix();
+  const base = 13;
+  if (a >= 1){ ortho.top = base/2; ortho.bottom = -base/2; ortho.left = -base*a/2; ortho.right = base*a/2; }
+  else { ortho.left = -base/2; ortho.right = base/2; ortho.top = base/a/2; ortho.bottom = -base/a/2; }
+  ortho.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+
+function frameScene(){
+  let a=-5,b=-3,c=5,d=3;
+  if (state.rooms.length){ a=b=Infinity; c=d=-Infinity; for (const r of state.rooms){ const n = norm(r); a=Math.min(a,n.a); b=Math.min(b,n.b); c=Math.max(c,n.c); d=Math.max(d,n.d); } }
+  const cx = (a+c)/2, cz = (b+d)/2, span = Math.max(c-a, d-b, 4);
+  const portrait = stage.clientWidth < stage.clientHeight;
+  const dist = span * (portrait ? 1.9 : 1.15);
+  ctlP.target.set(cx, 0, cz); persp.position.set(cx + dist*0.35, dist*0.85, cz + dist*0.95);
+  ctlO.target.set(cx, 0, cz); ortho.position.set(cx, 40, cz + 0.0001);
+}
+
+applyTheme(); resize(); buildRooms(); buildItems(); buildPlan(); wallsLabel(); frameScene();
+ctlO.enabled = false; updateHint();
+setUse(true);
+let lastAspect = 0;
+new ResizeObserver(() => { const a = stage.clientWidth / stage.clientHeight; if (useMode && Math.abs(a - lastAspect) > 0.05){ lastAspect = a; fitPersp(); } }).observe(stage);
+
+function updateRollos(){
+  HASS = readHass();
+  const w = stage.clientWidth, h = stage.clientHeight, seen = new Set();
+  for (const g of itemsG.children){
+    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || (it.type === 'bild' && it.entity))) continue;
+    seen.add(it.id);
+    const pos = rolloPos(it);
+    if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; }
+    let el = rolloLabels.get(it.id);
+    if (!el){ el = document.createElement('button'); el.type = 'button'; el.className = 'rlabel rl'; const id = it.id;
+      el.addEventListener('click', () => select({kind:'item', id})); labelsEl.appendChild(el); rolloLabels.set(it.id, el); }
+    const name = coverObj(it)?.attributes.friendly_name;
+    const txt = name ? `${name} · ${pos} %` : it.entity ? `${it.entity} · ?` : `Rollo · ${pos} %`;
+    if (el.textContent !== txt) el.textContent = txt;
+    el.classList.toggle('off', !coverObj(it));
+    tmpV.set(it.x, it.type === 'bild' ? 1.5 + it.h/2 + 0.25 : (mode === '3d' && !useMode ? RY0 + RH + 0.35 : 0.1), it.z).project(cam());
+    el.setAttribute('aria-label', txt);
+    el.style.display = tmpV.z < 1 && tmpV.z > -1 ? '' : 'none';
+    el.style.transform = `translate(${(tmpV.x+1)/2*w}px, ${(1-tmpV.y)/2*h}px) translate(-50%,-50%)`;
+  }
+  for (const [id, el] of rolloLabels) if (!seen.has(id)){ el.remove(); rolloLabels.delete(id); }
+  if (sel?.kind === 'item'){
+    const it = findItem(sel.id);
+    if (it && (it.type === 'rollo' || it.type === 'bild')){
+      const st = $('#rolloStat'), sl = $('#rolloPos');
+      if (st && !rolloSliding){ const t = rolloText(it); if (st.textContent !== t) st.textContent = t; if (sl && +sl.value !== rolloPos(it)) sl.value = rolloPos(it); }
+    }
+  }
+}
+
+renderer.setAnimationLoop(() => {
+  updateRollos();
+  ctl().update();
+  renderer.render(scene, cam());
+  updateLabels();
+});
+</script>
+
+</body>
+</html>
