@@ -322,6 +322,8 @@ function sample(){
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.rooms && s.items) return s; } catch(e){} return null; }
 let saveWarned = false;
 function save(){
+  state.savedAt = Date.now();
+  scheduleSync();
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch(e){ if(!saveWarned){ toast('Speicher voll: große Bilder werden nicht dauerhaft gespeichert.'); saveWarned = true; } }
 }
@@ -829,6 +831,8 @@ function renderInspector(){
           <select id="wxOut"><option value="">automatisch: ${esc(autoOutdoor() ? (HASS.states[autoOutdoor()].attributes.friendly_name || autoOutdoor()) : 'kein Außenfühler erkannt')}</option><option value="weather"${cur.outdoor==='weather'?' selected':''}>Wetterdienst</option>${tl.map(x => opt(x, cur.outdoor)).join('')}</select></div>
         <div class="temps"><div><span class="lbl">Außen jetzt</span><b id="wxNowVal">–</b></div><div><span class="lbl">Quelle</span><small id="wxNowSrc" class="note">–</small></div></div>
         <p class="note">Automatisch wird ein Temperatursensor mit „Außen“, „Outdoor“, „Garten“, „Terrasse“ oder „Balkon“ im Namen verwendet. Wird deiner nicht erkannt, wähle ihn hier aus.</p>
+        <div class="field"><span class="lbl">Speichern in Home Assistant</span><p class="note">Plan, Bilder, Zuordnungen und Kacheln werden in Home Assistant gespeichert und erscheinen auf allen Geräten mit deinem Benutzer. Status: <b id="syncInfo">${esc(syncStatus)}</b></p>
+          ${(() => { try { return localStorage.getItem(KEY + '-backup') ? '<div class="row"><button class="btn" data-act="sync-restore">Vorherigen Stand dieses Geräts wiederherstellen</button></div>' : ''; } catch(e){ return ''; } })()}</div>
         <div class="field"><span class="lbl">Kacheln auf der Startseite</span><p class="note">Wetter, Vorhersage, Müll und Staubsauger kannst du auf der Startseite mit dem Finger an jede Stelle ziehen.</p>
           <div class="row"><button class="btn" data-act="wg-reset">Anordnung zurücksetzen</button></div></div>`
       : `<p class="note">Öffne den Raumplaner im Home-Assistant-Dashboard, dann kannst du hier Wetterdienst und Außenfühler wählen.</p>`;
@@ -846,6 +850,10 @@ insp.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'close') return select(null);
+  if (act === 'sync-restore'){
+    try { const b = JSON.parse(localStorage.getItem(KEY + '-backup')); if (b){ applyRemote(b); save(); toast('Vorheriger Stand wiederhergestellt und in Home Assistant gespeichert.'); } } catch(e){ toast('Keine Sicherung gefunden.'); }
+    return;
+  }
   if (act === 'wg-reset'){ delete state.widgets; save(); layoutWidgets(); toast('Kacheln wieder oben links angeordnet.'); return; }
   if (sel?.kind === 'waste'){
     if (act === 'wm-prev' || act === 'wm-next'){ wasteMonth = new Date(wasteMonth.getFullYear(), wasteMonth.getMonth() + (act === 'wm-next' ? 1 : -1), 1); select({kind:'waste'}); loadWasteMonth(wasteMonth); }
@@ -1625,6 +1633,76 @@ window.addEventListener('pointerup', endWidgetDrag);
 window.addEventListener('pointercancel', endWidgetDrag);
 setInterval(layoutWidgets, 500);
 new ResizeObserver(layoutWidgets).observe(stage);
+
+/* ---------- Einstellungen in Home Assistant speichern (frontend/user_data) ---------- */
+var SYNC_KEY = 'raumskizze', syncTimer = null, syncBusy = false, syncStatus = 'noch nicht verbunden', syncChecked = false;
+var syncedImgs = new Set();
+function strHash(str){ let h1 = 0x811c9dc5, h2 = 0; for (let i = 0; i < str.length; i++){ const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = (h2 * 31 + c) | 0; } return (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16); }
+function wsCall(msg){ return HASS.connection.sendMessagePromise(msg); }
+function scheduleSync(){
+  if (!syncChecked) return;            // erst nach dem ersten Abgleich hochladen
+  clearTimeout(syncTimer); syncTimer = setTimeout(pushSync, 1500);
+}
+async function pushSync(){
+  if (!HASS?.connection || syncBusy){ if (syncBusy) scheduleSync(); return; }
+  syncBusy = true;
+  try {
+    const copy = JSON.parse(JSON.stringify(state));
+    const imgFields = [];
+    if (copy.plan?.img) imgFields.push(copy.plan);
+    for (const it of copy.items) if (it.img) imgFields.push(it);
+    for (const o of imgFields){
+      if (o.img.startsWith('ref:')) continue;
+      const h = strHash(o.img);
+      if (!syncedImgs.has(h)){ await wsCall({type:'frontend/set_user_data', key:`${SYNC_KEY}_img_${h}`, value:o.img}); syncedImgs.add(h); }
+      o.img = 'ref:' + h;
+    }
+    copy.items = copy.items.filter(i => i.type !== 'calpt');
+    await wsCall({type:'frontend/set_user_data', key:SYNC_KEY, value:{v:1, state:copy}});
+    syncStatus = 'gespeichert ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+  } catch(e){ syncStatus = 'Fehler beim Speichern: ' + (e?.message || e?.code || 'unbekannt'); }
+  finally { syncBusy = false; updateSyncInfo(); }
+}
+async function pullSync(){
+  if (!HASS?.connection || syncBusy) return;
+  syncBusy = true;
+  try {
+    const res = await wsCall({type:'frontend/get_user_data', key:SYNC_KEY});
+    const remote = res?.value?.state;
+    if (remote && (remote.savedAt || 0) > (state.savedAt || 0)){
+      const imgs = [];
+      if (remote.plan?.img?.startsWith('ref:')) imgs.push(remote.plan);
+      for (const it of remote.items || []) if (it.img?.startsWith('ref:')) imgs.push(it);
+      for (const o of imgs){
+        const h = o.img.slice(4);
+        const r = await wsCall({type:'frontend/get_user_data', key:`${SYNC_KEY}_img_${h}`});
+        o.img = r?.value || ''; syncedImgs.add(h);
+      }
+      applyRemote(remote);
+      syncStatus = 'aus Home Assistant geladen';
+      if (syncChecked) toast('Raumplan wurde von einem anderen Gerät aktualisiert.');
+    } else if (!remote || (state.savedAt || 0) > (remote.savedAt || 0)){
+      syncChecked = true; syncBusy = false; await pushSync(); return;
+    } else syncStatus = 'aktuell';
+  } catch(e){ syncStatus = 'Home Assistant nicht erreichbar: ' + (e?.message || e?.code || 'unbekannt'); }
+  finally { syncBusy = false; syncChecked = true; updateSyncInfo(); }
+}
+function applyRemote(remote){
+  remote.items = (remote.items || []).filter(i => ['rollo','bild','heizung','sauger'].includes(i.type));
+  remote.rooms = remote.rooms || [];
+  const keepUse = useMode;
+  if (state.plan || state.items.length){ try { localStorage.setItem(KEY + '-backup', JSON.stringify(state)); } catch(e){} }
+  state = remote;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){}
+  select(null); buildRooms(); buildItems(); buildPlan(); wallsLabel();
+  wxLast = ''; renderWeather(true); layoutWidgets();
+  setUse(keepUse);
+}
+function updateSyncInfo(){ const el = $('#syncInfo'); if (el) el.textContent = syncStatus; }
+// Beim Start, beim Zurückkehren in die App und alle 2 Minuten abgleichen
+(function waitHass(){ if (readHass()?.connection){ HASS = readHass(); pullSync(); } else setTimeout(waitHass, 500); })();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && syncChecked && !wdrag && !drag) pullSync(); });
+setInterval(() => { if (syncChecked && !wdrag && !drag && !document.hidden) pullSync(); }, 120e3);
 
 $('#waste').onclick = () => { if (sel?.kind === 'waste') return select(null); wasteMonth = monthStart(new Date()); refreshWaste(false); select({kind:'waste'}); };
 setInterval(() => refreshWaste(false), 60e3);
