@@ -128,14 +128,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app:not(.use) .rlabel.rl::before{content:"✥ ";color:#0f7c8c}
 .rlabel.rl.sel{background:#0f7c8c!important;color:#fff!important;border-color:#0f7c8c}
 .rl .ic{display:none}
-.app.use .rlabel.rl{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;box-shadow:none}
-.app.use .rl .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#fff;background:#7d8a90;
+.app.use .rlabel.rl{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;box-shadow:none}
+.app.use .rl .ic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:#fff;background:#7d8a90;
   box-shadow:0 0 0 2px rgba(255,255,255,.9),0 3px 8px rgba(0,0,0,.35);transition:background .4s,box-shadow .4s}
-.app.use .rl .ic svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
-.app.use .rl.closed .ic{background:#1f6fff;box-shadow:0 0 0 2px #fff,0 0 16px 6px rgba(45,125,255,.9),0 0 40px 14px rgba(45,125,255,.45)}
-.app.use .rl.open .ic{background:#ff9419;box-shadow:0 0 0 2px #fff,0 0 16px 6px rgba(255,165,30,.9),0 0 40px 14px rgba(255,150,20,.45)}
+.app.use .rl .ic svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.app.use .rl.closed .ic{background:#1f6fff;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(45,125,255,.9),0 0 24px 8px rgba(45,125,255,.45)}
+.app.use .rl.open .ic{background:#ff9419;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(255,165,30,.9),0 0 24px 8px rgba(255,150,20,.45)}
 .app.use .rl.moving .ic{animation:rlpulse 1s ease-in-out infinite}
-.app.use .rl.heat .ic{background:#e8452c;box-shadow:0 0 0 2px #fff,0 0 16px 6px rgba(255,75,40,.9),0 0 40px 14px rgba(255,60,30,.45)}
+.app.use .rl.heat .ic{background:#e8452c;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(255,75,40,.9),0 0 24px 8px rgba(255,60,30,.45)}
 .app.use .rl.idle .ic{background:#fff;color:#c2412b}
 .app.use .rl.temp .ic{background:#fff;color:#3a4248}
 .temps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -143,7 +143,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .temps b{font-family:var(--f-display);font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 @keyframes rlpulse{50%{transform:scale(1.12)}}
 @media (prefers-reduced-motion: reduce){.app.use .rl.moving .ic{animation:none}}
-.app.use .rl .tx{font-size:11px;font-weight:600;line-height:1.3;background:rgba(255,255,255,.94);color:#1b2529;padding:1px 7px;border-radius:999px;
+.app.use .rl .tx{font-size:10px;font-weight:600;line-height:1.3;background:rgba(255,255,255,.94);color:#1b2529;padding:1px 7px;border-radius:999px;
   font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .empty{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:15px;line-height:1.5;pointer-events:none}
 .empty p{max-width:30ch;margin:0}
@@ -1153,9 +1153,28 @@ function renderWeather(force){
 }
 setInterval(() => renderWeather(false), 2000);
 
+// Überlappende Symbole auseinanderschieben (nur Bildschirmposition, der Lichtschein bleibt am echten Ort)
+function spreadLabels(list){
+  const v = list.filter(q => q.vis);
+  for (const q of v){ q.w = (q.el.offsetWidth || 50) + 4; q.h = (q.el.offsetHeight || 50) + 4; q.x0 = q.x; q.y0 = q.y; }
+  for (let iter = 0; iter < 8; iter++){
+    let moved = false;
+    for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++){
+      const a = v[i], b = v[j];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      const ox = (a.w + b.w) / 2 - Math.abs(dx), oy = (a.h + b.h) / 2 - Math.abs(dy);
+      if (ox <= 0 || oy <= 0) continue;
+      moved = true;
+      if (dx === 0 && dy === 0){ dx = (i % 2 ? 1 : -1); }
+      if (ox < oy){ const m = ox / 2 * Math.sign(dx || 1); a.x -= m; b.x += m; }
+      else { const m = oy / 2 * Math.sign(dy || 1); a.y -= m; b.y += m; }
+    }
+    if (!moved) break;
+  }
+}
 function updateRollos(){
   HASS = readHass();
-  const w = stage.clientWidth, h = stage.clientHeight, seen = new Set();
+  const w = stage.clientWidth, h = stage.clientHeight, seen = new Set(), placed = [];
   for (const g of itemsG.children){
     const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung')) continue;
     seen.add(it.id);
@@ -1193,8 +1212,7 @@ function updateRollos(){
       updateGlow(it, useMode && heating ? 0xff4b2b : null);
       tmpV.set(it.x, useMode ? 0.1 : 1.0, it.z).project(cam());
       el.setAttribute('aria-label', txtH);
-      el.style.display = tmpV.z < 1 && tmpV.z > -1 ? '' : 'none';
-      el.style.transform = `translate(${(tmpV.x+1)/2*w}px, ${(1-tmpV.y)/2*h}px) translate(-50%,-50%)`;
+      placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
       continue;
     }
     const name = coverObj(it)?.attributes.friendly_name;
@@ -1210,8 +1228,12 @@ function updateRollos(){
     updateGlow(it, useMode && !off ? (closed ? 0x2d7dff : 0xff9a1e) : null);
     tmpV.set(it.x, useMode ? 0.1 : it.type === 'bild' ? 1.5 + it.h/2 + 0.25 : (mode === '3d' ? RY0 + RH + 0.35 : 0.1), it.z).project(cam());
     el.setAttribute('aria-label', txt);
-    el.style.display = tmpV.z < 1 && tmpV.z > -1 ? '' : 'none';
-    el.style.transform = `translate(${(tmpV.x+1)/2*w}px, ${(1-tmpV.y)/2*h}px) translate(-50%,-50%)`;
+    placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+  }
+  if (useMode) spreadLabels(placed);
+  for (const q of placed){
+    q.el.style.display = q.vis ? '' : 'none';
+    q.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px) translate(-50%,-50%)`;
   }
   for (const [id, el] of rolloLabels) if (!seen.has(id)){ el.remove(); rolloLabels.delete(id); }
   for (const [id, sp] of glows) if (!seen.has(id)){ glowG.remove(sp); glows.delete(id); }
