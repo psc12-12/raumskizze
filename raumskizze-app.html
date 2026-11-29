@@ -153,6 +153,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app.use .rl.heat .ic{background:#e8452c;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(255,75,40,.9),0 0 24px 8px rgba(255,60,30,.45)}
 .app.use .rl.idle .ic{background:#fff;color:#c2412b}
 .app.use .rl.temp .ic{background:#fff;color:#3a4248}
+.app.use .rl.vdock .ic{background:#fff;color:#2b3136;border-radius:50%}
+.app.use .rl.vclean .ic{background:#22a95a;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(40,200,110,.9),0 0 24px 8px rgba(40,200,110,.45)}
+.app.use .rl.vret .ic{background:#f0b323;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(245,185,40,.9),0 0 24px 8px rgba(245,185,40,.45)}
+.app.use .rl.verr .ic{background:#d63b2f;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(230,60,45,.9)}
+.app.use .rl.vclean .ic svg,.app.use .rl.vret .ic svg{animation:vspin 2.4s linear infinite}
+@keyframes vspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.app.use .rl .ic svg{animation:none!important}}
 .temps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .temps div{display:flex;flex-direction:column;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .temps b{font-family:var(--f-display);font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -236,6 +243,7 @@ const T = {
   teppich: {name:'Teppich',        w:2.0, d:1.4,  color:'#c4664f', icon:'<rect x="4" y="5" width="32" height="20"/><rect class="a" x="9" y="9" width="22" height="12"/>'},
   pflanze: {name:'Pflanze',        w:0.5, d:0.5,  color:'#4f8a4c', icon:'<circle cx="20" cy="15" r="10"/><path class="a" d="M20 7v16M13 12l7 4 7-4"/>'},
   lampe:   {name:'Stehlampe',      w:0.4, d:0.4,  color:'#e9d8b4', icon:'<circle cx="20" cy="15" r="9"/><circle class="a" cx="20" cy="15" r="3"/>'},
+  sauger:  {name:'Staubsauger',    w:0.35,d:0.35, color:'#3a3f44', icon:'<circle cx="20" cy="15" r="11"/><circle class="a" cx="20" cy="15" r="3.5"/><path class="a" d="M13 8.5h14"/>'},
   heizung: {name:'Heizkörper',     w:0.8, d:0.1,  color:'#f1f1ee', icon:'<rect x="5" y="8" width="30" height="15" rx="2"/><path class="a" d="M11 8v15M17 8v15M23 8v15M29 8v15"/>'},
   rollo:   {name:'Rollo',          w:1.2, d:0.12, color:'#d9dcdf', icon:'<rect x="6" y="4" width="28" height="22"/><path class="a" d="M6 9h28M6 13h28M6 17h28"/>'},
   bild:    {name:'Bild',           w:0.8, d:0.05, color:'#2b2b2b', icon:'<rect x="7" y="5" width="26" height="20"/><path class="a" d="M10 22l7-8 5 5 3-3 5 6"/>'},
@@ -275,7 +283,7 @@ function save(){
   catch(e){ if(!saveWarned){ toast('Speicher voll: große Bilder werden nicht dauerhaft gespeichert.'); saveWarned = true; } }
 }
 let state = load() || sample();
-state.items = state.items.filter(i => i.type === 'rollo' || i.type === 'bild' || i.type === 'heizung');   // Möbel entfernt, Bild-Symbole bleiben
+state.items = state.items.filter(i => i.type === 'rollo' || i.type === 'bild' || i.type === 'heizung' || i.type === 'sauger');   // Möbel entfernt, Bild-Symbole bleiben
 
 /* ---------- Three.js Grundgerüst ---------- */
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
@@ -406,6 +414,10 @@ const BUILD = {
     const sh = cyl(0.12,0.22,0.3,mat(it.color,{emissive:new THREE.Color(it.color),emissiveIntensity:0.35,side:THREE.DoubleSide}),0,1.58,0,28);
     sh.geometry = new THREE.CylinderGeometry(0.12,0.22,0.3,28,1,true); g.add(sh);
     const pl = new THREE.PointLight(0xffd9a0, 1.2, 4, 2); pl.position.set(0,1.5,0); g.add(pl); },
+  sauger(g,it){ const c = mat(it.color, {roughness:0.4});
+    g.add(cyl(0.17,0.17,0.08,c,0,0.05,0,32));
+    g.add(cyl(0.05,0.05,0.03,mat('#1b1e21'),0,0.105,-0.03,20));
+    g.add(box(0.2,0.02,0.02,mat('#8d959b'),0,0.06,0.165)); },
   heizung(g,it){ const {w}=dims(it), c=mat(it.color), rib=mat(shade(it.color,0.9));
     g.add(box(w,0.6,0.07,c,0,0.42,0));
     const n = Math.max(4, Math.round(w/0.08));
@@ -550,7 +562,7 @@ function buildItem(it){
   const g = new THREE.Group(); g.userData.id = it.id;
   BUILD[it.type](g, it);
   g.position.set(it.x, 0, it.z); g.rotation.y = it.rot;
-  g.visible = !(useMode && (it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung'));
+  g.visible = !(useMode && (it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung' || it.type === 'sauger'));
   return g;
 }
 function buildItems(){
@@ -601,6 +613,7 @@ let sel = null; // {kind:'item'|'room'|'plan', id}
 function findItem(id){ return state.items.find(i => i.id === id); }
 function findRoom(id){ return state.rooms.find(r => r.id === id); }
 function select(s){
+  if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
   let obj = null;
@@ -711,6 +724,11 @@ function renderInspector(){
       html += `<div class="field"><span class="lbl">Breite</span><input id="picW" type="range" min="0.3" max="2.4" step="0.05" value="${it.w}"></div>
         <div class="row"><button class="btn" data-act="pic">Anderes Bild wählen</button></div>
         <div class="field"><span class="lbl">Rahmen</span>${swatches(['#2b2b2b','#f4f2ee','#b98b5e','#c9a24a'], it.color, 'color')}</div>`;
+    } else if (it.type === 'sauger'){
+      const vl = vacList();
+      html += `<p class="note">Setz das Symbol auf die Ladestation. Auf der Startseite zeigt es, was der Staubsauger gerade macht, und öffnet beim Antippen alle Optionen.</p>`;
+      if (vl.length > 1) html += `<div class="field"><label class="lbl" for="saugEnt">Staubsauger</label><select id="saugEnt"><option value="">automatisch</option>${vl.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id===it.entity?' selected':''}>${esc(x.attributes.friendly_name || x.entity_id)}</option>`).join('')}</select></div>`;
+      else if (!vl.length) html += `<p class="note">${HASS ? 'In Home Assistant wurde kein Staubsauger gefunden.' : 'Öffne den Raumplaner im Home-Assistant-Dashboard.'}</p>`;
     } else if (it.type === 'heizung'){
       const list = haHeatEntities();
       html += `<div class="ih"><span class="ha${HASS ? ' on' : ''}">${HASS ? 'Mit Home Assistant verbunden' : 'Vorschau ohne Home Assistant'}</span></div>`;
@@ -804,6 +822,7 @@ insp.addEventListener('input', e => {
 let rolloSliding = false;
 insp.addEventListener('change', e => {
   if (e.target.id === 'vacFan'){ vacCmd('set_fan_speed', {fan_speed:e.target.value}); toast(`Saugstärke: ${e.target.value}`); return; }
+  if (e.target.id === 'saugEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'vacEnt'){ state.vacuum = e.target.value; save(); renderVac(); select({kind:'vacuum'}); return; }
   if (e.target.id === 'wxEnt' || e.target.id === 'wxOut'){
     state.weather = {...(state.weather || {}), [e.target.id === 'wxEnt' ? 'entity' : 'outdoor']: e.target.value || undefined};
@@ -970,7 +989,7 @@ function setUse(v){
   roomsG.visible = wallsG.visible = !v;
   if (planMesh) planMesh.material.opacity = v ? 1 : (state.plan.opacity ?? 0.6);
   select(null);
-  for (const g of itemsG.children){ const t = findItem(g.userData.id)?.type; g.visible = !(v && (t === 'rollo' || t === 'bild' || t === 'heizung')); }
+  for (const g of itemsG.children){ const t = findItem(g.userData.id)?.type; g.visible = !(v && (t === 'rollo' || t === 'bild' || t === 'heizung' || t === 'sauger')); }
   if (v){ setTool('select'); setMode('3d'); fitPersp(); }
   else { ctlO.minZoom = 0.35; setMode('2d'); fitView(); ctlO.minZoom = 0.35; }
   $('#empty').hidden = !(v && !state.plan);
@@ -1052,8 +1071,8 @@ $('#filePic').onchange = async e => {
 
 /* ---------- Katalog ---------- */
 const catalog = $('#catalog');
-catalog.innerHTML = Object.entries(T).filter(([k]) => k === 'rollo' || k === 'bild' || k === 'heizung').map(([k,t]) => `<button type="button" class="cat" data-type="${k}">
-  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
+catalog.innerHTML = Object.entries(T).filter(([k]) => k === 'rollo' || k === 'bild' || k === 'heizung' || k === 'sauger').map(([k,t]) => `<button type="button" class="cat" data-type="${k}">
+  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : k==='sauger' ? 'Ladestation' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
 catalog.addEventListener('click', e => {
   const b = e.target.closest('.cat'); if (!b) return;
   const type = b.dataset.type;
@@ -1061,6 +1080,7 @@ catalog.addEventListener('click', e => {
   if (type === 'bild'){ picTarget = null; $('#filePic').click(); return; }
   const t = upperPoint(), tt = T[type];
   const it = {id:uid(), type, x:snap(t.x), z:snap(t.z), rot:0, color:tt.color};
+  if (type === 'sauger') toast('Zieh das Schild auf die Ladestation deines Staubsaugers.');
   if (type === 'heizung') toast('Zieh das Schild in den passenden Raum und wähle dann das Thermostat aus Home Assistant.');
   if (type === 'rollo'){ if (!state.plan) snapToWall(it); toast('Zieh das Schild mit dem Finger an die richtige Stelle und wähle dann das Rollo aus Home Assistant.'); }
   state.items.push(it); itemsG.add(buildItem(it)); save(); select({kind:'item', id:it.id});
@@ -1297,14 +1317,16 @@ function updateRollos(){
   HASS = readHass();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set(), placed = [];
   for (const g of itemsG.children){
-    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung')) continue;
+    const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung' || it.type === 'sauger')) continue;
     seen.add(it.id);
-    const isHeat = it.type === 'heizung';
-    const pos = isHeat ? 0 : rolloPos(it);
+    const isHeat = it.type === 'heizung', isVac = it.type === 'sauger';
+    const pos = isHeat || isVac ? 0 : rolloPos(it);
     if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; }
     let el = rolloLabels.get(it.id);
     if (!el){ el = document.createElement('button'); el.type = 'button'; el.className = 'rlabel rl'; const id = it.id;
-      el.innerHTML = isHeat
+      el.innerHTML = isVac
+        ? '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/><path d="M7 6.8h10"/></svg></span><span class="tx"></span>'
+        : isHeat
         ? '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="11" rx="2"/><path d="M7.5 8v11M12 8v11M16.5 8v11M8 2.5c-1 1.2 1 2 0 3.3M12 2.5c-1 1.2 1 2 0 3.3M16 2.5c-1 1.2 1 2 0 3.3"/></svg></span><span class="tx"></span>'
         : '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12h16M4 16h16"/></svg></span><span class="tx"></span>';
       el.addEventListener('click', () => { select({kind:'item', id}); revealItem(findItem(id)); });
@@ -1319,6 +1341,23 @@ function updateRollos(){
         ctl().enabled = false; try { el.setPointerCapture(ev.pointerId); } catch(e){}
       });
       labelsEl.appendChild(el); rolloLabels.set(it.id, el); }
+    if (isVac){
+      const v = HASS ? (it.entity && HASS.states[it.entity]) || vacState() : null;
+      const bat = v ? vacBattery(v) : null;
+      const short = v ? ({cleaning:'saugt', returning:'fährt heim', paused:'Pause', error:'Fehler', docked:'Station', idle:'bereit'}[v.state] || v.state) : 'nicht verbunden';
+      const shownV = useMode ? [short, bat != null ? `${fmt(bat,0)} %` : ''].filter(Boolean).join(' · ') : `${v?.attributes.friendly_name || 'Staubsauger'} · ${short}`;
+      const tx = el.lastChild; if (tx.textContent !== shownV) tx.textContent = shownV;
+      el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
+      const st = v?.state;
+      el.classList.toggle('vclean', st === 'cleaning'); el.classList.toggle('vret', st === 'returning');
+      el.classList.toggle('verr', st === 'error'); el.classList.toggle('vdock', !!v && !['cleaning','returning','error'].includes(st));
+      el.classList.toggle('off', !v);
+      updateGlow(it, useMode && st === 'cleaning' ? 0x2ecc71 : useMode && st === 'returning' ? 0xffc233 : null);
+      tmpV.set(it.x, 0.1, it.z).project(cam());
+      el.setAttribute('aria-label', `Staubsauger: ${shownV}`);
+      placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+      continue;
+    }
     if (isHeat){
       const hi = heatInfo(it), off = !hi;
       const txtH = hi ? `${hi.name || 'Heizkörper'} · ${fmtT(hi.cur, hi.unit)}` : it.entity && HASS ? `${it.entity} · ?` : 'Heizkörper · nicht zugeordnet';
