@@ -199,6 +199,39 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .en-list li span:last-child{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;text-align:right}
 .en-list li.na span:last-child{color:var(--muted);font-weight:400}
 .en-grp{font-family:var(--f-display);font-weight:700;font-size:13px;margin-top:6px}
+.flip{display:grid;perspective:1400px}
+.flip>.face{grid-area:1/1;display:flex;flex-direction:column;gap:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  transition:transform .6s cubic-bezier(.4,.2,.2,1);min-width:0}
+.flip>.back{transform:rotateY(180deg)}
+.flip.flipped>.front{transform:rotateY(-180deg);pointer-events:none;max-height:0;overflow:hidden}
+.flip.flipped>.back{transform:rotateY(0)}
+.flip:not(.flipped)>.back{pointer-events:none;max-height:0;overflow:hidden}
+@media (prefers-reduced-motion: reduce){.flip>.face{transition:none}}
+.en-flow div[data-act],.en-list li[data-act]{cursor:pointer}
+.en-flow div[data-act]:hover,.en-list li[data-act]:hover{border-color:var(--accent)}
+.en-list li[data-act]::after{content:"›";color:var(--muted);margin-left:2px}
+.ch-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ch-seg{display:flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--bg)}
+.ch-seg button{border:0;background:none;padding:4px 10px;border-radius:999px;font-size:12px;color:var(--muted);font-weight:600}
+.ch-seg button.on{background:var(--accent);color:var(--accent-fg)}
+.ch-title{font-family:var(--f-display);font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.ch-now{font-family:var(--f-display);font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.ch-svg{width:100%;height:auto;display:block;touch-action:none}
+.ch-grid{stroke:var(--line);stroke-width:1}
+.ch-ax{fill:var(--muted);font-size:9px;font-family:var(--f-body)}
+.ch-line{fill:none;stroke:#e89a00;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:chdraw 1.4s ease-out forwards}
+.ch-area{opacity:0;animation:chfade .9s .5s ease-out forwards}
+.ch-dot{fill:#e89a00;opacity:0;animation:chfade .3s 1.3s forwards}
+.ch-dot2{fill:none;stroke:#e89a00;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center;animation:chping 1.8s 1.4s ease-out infinite}
+.ch-cur{stroke:var(--fg);stroke-width:1;stroke-dasharray:3 3}
+.ch-tip rect{fill:var(--fg)} .ch-tip text{fill:var(--bg);font-size:10px;font-weight:600}
+@keyframes chdraw{to{stroke-dashoffset:0}}
+@keyframes chfade{to{opacity:1}}
+@keyframes chping{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(3)}}
+@media (prefers-reduced-motion: reduce){.ch-line,.ch-area,.ch-dot{animation:none;stroke-dashoffset:0;opacity:1}.ch-dot2{display:none}}
+.ch-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ch-stats div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}
+.ch-stats b{font-variant-numeric:tabular-nums;font-size:14px}
 #enSearch{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;font:inherit;color:var(--fg);width:100%}
 .app.use .bar,.app.use .catalog,.app.use .hint,.app.use .rlabel:not(.rl){display:none!important}
 .app.use #insp{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
@@ -899,6 +932,9 @@ insp.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'close') return select(null);
+  if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title); return; }
+  if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
+  if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
   if (act === 'sync-restore'){
     try { const b = JSON.parse(localStorage.getItem(KEY + '-backup')); if (b){ applyRemote(b); save(); toast('Vorheriger Stand wiederhergestellt und in Home Assistant gespeichert.'); } } catch(e){ toast('Keine Sicherung gefunden.'); }
     return;
@@ -1715,14 +1751,18 @@ let enFilter = '';
 function energyPanelHtml(){
   const d = energyData();
   if (!d) return `<div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><p class="note">Keine Werte von SolaX oder Anker Solix gefunden.</p>`;
-  return `<div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
-    <div class="en-flow" id="enFlow"></div>
-    <input id="enSearch" type="search" placeholder="Werte durchsuchen, z. B. Batterie, Spannung, heute" value="${esc(enFilter)}" aria-label="Werte durchsuchen">
-    <div id="enAll"></div>`;
+  return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
+    <div class="face front"><div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+      <div class="en-flow" id="enFlow"></div>
+      <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>
+      <input id="enSearch" type="search" placeholder="Werte durchsuchen, z. B. Batterie, Spannung, heute" value="${esc(enFilter)}" aria-label="Werte durchsuchen">
+      <div id="enAll"></div></div>
+    <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div>
+  </div>`;
 }
 function updateEnergyPanel(d){
   const flow = $('#enFlow'), all = $('#enAll'); if (!flow || !all) return;
-  const box = (label, val, sub, src) => `<div><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}${src ? `<span class="src" title="${esc(src)}">${esc(src)}</span>` : ''}</div>`;
+  const box = (label, val, sub, src) => `<div${src ? ` data-act="en-chart" data-ids="${esc(src.split(' + ').join(','))}" data-title="${esc(label.replace(/^\S+ /, ''))}"` : ''}><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}${src ? `<span class="src" title="${esc(src)}">${esc(src)}</span>` : ''}</div>`;
   const g = d.grid ? toW(d.grid.st) : null, b = d.bat ? toW(d.bat.st) : null;
   const fh = [
     box('☀️ Photovoltaik', fmtW(d.pv), d.today ? `heute ${fmtState(d.today.st)}` : '', d.pvSrc.map(e => e.id).join(' + ')),
@@ -1742,12 +1782,144 @@ function updateEnergyPanel(d){
     list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
     ah += `<div class="en-grp">${esc(EN_PLATFORMS[plat])} · ${list.length} Werte</div><ul class="en-list">${list.map(e => {
       const na = e.st.state === 'unavailable' || e.st.state === 'unknown';
-      return `<li${na ? ' class="na"' : ''} title="${esc(e.id)}"><span>${esc(e.name)}</span><span>${esc(fmtState(e.st))}</span></li>`; }).join('')}</ul>`;
+      return `<li${na ? ' class="na"' : ''} title="${esc(e.id)}" data-act="en-chart" data-ids="${esc(e.id)}" data-title="${esc(e.name)}"><span>${esc(e.name)}</span><span>${esc(fmtState(e.st))}</span></li>`; }).join('')}</ul>`;
   }
   if (!ah) ah = '<p class="note">Kein Wert passt zur Suche.</p>';
   if (all.innerHTML !== ah) all.innerHTML = ah;
 }
-$('#pv').onclick = () => { if (sel?.kind === 'energy') return select(null); select({kind:'energy'}); const d = energyData(); if (d) updateEnergyPanel(d); };
+/* ---------- Verlauf als animiertes Diagramm (Rückseite) ---------- */
+var enChart = null;
+function chartShellHtml(){
+  const c = enChart;
+  return `<div class="ch-top"><button class="btn" data-act="en-back">‹ Zurück</button>
+      <div class="ch-seg" role="group" aria-label="Zeitraum">${[[24,'24 h'],[168,'7 Tage'],[720,'30 Tage']].map(([h,l]) => `<button type="button" data-act="en-range" data-h="${h}" class="${c.hours===h?'on':''}" aria-pressed="${c.hours===h}">${l}</button>`).join('')}</div></div>
+    <div class="ch-title">${esc(c.title)}</div>
+    <div class="ch-now" id="chNow">${esc(chartNowText())}</div>
+    <div id="chBox"><p class="note">Verlauf wird geladen …</p></div>
+    <div class="ch-stats" id="chStats"></div>`;
+}
+function chartIsPower(){ return enChart.ids.every(id => { const st = HASS?.states[id]; return st && toW(st) != null; }); }
+function chartNowText(){
+  const c = enChart; if (!HASS) return '–';
+  const sts = c.ids.map(id => HASS.states[id]).filter(Boolean);
+  if (!sts.length) return '–';
+  if (sts.length > 1 || chartIsPower()) return fmtW(sts.reduce((a, st) => a + (toW(st) || 0), 0));
+  return fmtState(sts[0]);
+}
+function openChart(ids, title){
+  enChart = {ids, title, hours:24};
+  $('#enBack').innerHTML = chartShellHtml();
+  insp.scrollTop = 0;
+  requestAnimationFrame(() => $('#enFlip').classList.add('flipped'));
+  loadChart();
+}
+async function fetchHistory(ids, hours){
+  const end = new Date(), start = new Date(+end - hours * 3600e3);
+  if (HASS?.connection?.sendMessagePromise){
+    try {
+      const r = await HASS.connection.sendMessagePromise({type:'history/history_during_period', start_time:start.toISOString(), end_time:end.toISOString(),
+        entity_ids:ids, minimal_response:true, no_attributes:true, significant_changes_only:false});
+      return {start:+start, end:+end, series:ids.map(id => (r?.[id] || []).map(x => ({t:(x.lu ?? x.lc ?? Date.parse(x.last_updated || x.last_changed) / 1000) * 1000, s:x.s ?? x.state})))};
+    } catch(e){}
+  }
+  if (HASS?.callApi){
+    const r = await HASS.callApi('GET', `history/period/${start.toISOString()}?filter_entity_id=${ids.join(',')}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`);
+    return {start:+start, end:+end, series:ids.map(id => { const a = (r || []).find(x => x[0]?.entity_id === id) || []; return a.map(x => ({t:Date.parse(x.last_updated || x.last_changed), s:x.state})); })};
+  }
+  return null;
+}
+// Gleichmäßige Zeitschritte, Mittelwert je Schritt, Lücken mit letztem Wert füllen
+function bucketize(samples, t0, t1, n, conv){
+  const dt = (t1 - t0) / n, out = new Array(n).fill(null);
+  const pts = samples.map(p => ({t:p.t, v:conv(p.s)})).filter(p => p.v != null && isFinite(p.t)).sort((a,b) => a.t - b.t);
+  let i = 0, last = null;
+  while (i < pts.length && pts[i].t < t0){ last = pts[i].v; i++; }
+  for (let k = 0; k < n; k++){
+    const e = t0 + (k + 1) * dt; let sum = 0, cnt = 0;
+    while (i < pts.length && pts[i].t < e){ sum += pts[i].v; cnt++; last = pts[i].v; i++; }
+    out[k] = cnt ? sum / cnt : last;
+  }
+  return out;
+}
+async function loadChart(){
+  const c = enChart; if (!c) return;
+  let h;
+  try { h = await fetchHistory(c.ids, c.hours); } catch(e){ h = null; }
+  if (enChart !== c || !$('#chBox')) return;
+  if (!h){ $('#chBox').innerHTML = '<p class="note">Der Verlauf konnte nicht geladen werden.</p>'; return; }
+  const power = c.ids.length > 1 || chartIsPower();
+  const unit = power ? 'W' : (HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
+  // Einheiten je Reihe in Watt umrechnen
+  const N = 220;
+  const rows = h.series.map((ser, idx) => {
+    const st = HASS.states[c.ids[idx]], u = String(st?.attributes.unit_of_measurement || '').trim();
+    const f = power ? (u === 'kW' ? 1000 : u === 'MW' ? 1e6 : 1) : 1;
+    return bucketize(ser, h.start, h.end, N, s => { const v = numOr(s); return v == null ? null : v * f; });
+  });
+  const numeric = rows.some(r => r.some(v => v != null));
+  if (!numeric){
+    // Text-Werte: letzte Änderungen auflisten
+    const ch = (h.series[0] || []).filter((x, i, a) => i === 0 || x.s !== a[i - 1].s).slice(-12).reverse();
+    $('#chBox').innerHTML = ch.length ? `<ul class="en-list">${ch.map(x => `<li><span>${esc(new Date(x.t).toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'}))}</span><span>${esc(x.s)}</span></li>`).join('')}</ul>` : '<p class="note">Keine Änderungen im gewählten Zeitraum.</p>';
+    $('#chStats').innerHTML = '';
+    return;
+  }
+  const vals = new Array(N).fill(null).map((_, k) => { let any = false, sum = 0; for (const r of rows){ if (r[k] != null){ any = true; sum += r[k]; } } return any ? sum : null; });
+  drawChart(vals, h.start, h.end, unit, power);
+}
+function drawChart(vals, t0, t1, unit, power){
+  const W = 320, H = 170, L = 46, R = 10, T = 10, B = 22, n = vals.length;
+  const nums = vals.filter(v => v != null);
+  let lo = Math.min(...nums), hi = Math.max(...nums);
+  if (power || unit === '%') lo = Math.min(0, lo);
+  if (unit === '%') hi = Math.max(hi, Math.min(100, hi * 1.1));
+  if (hi === lo){ hi += 1; lo -= power ? 0 : 1; }
+  const pad = (hi - lo) * 0.08; hi += pad; if (lo !== 0) lo -= pad;
+  const X = k => L + (W - L - R) * (k + 0.5) / n, Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const fv = v => power ? fmtW(v) : `${fmt(v, Math.abs(hi) < 10 ? 2 : Math.abs(hi) < 100 ? 1 : 0)}${unit ? ' ' + unit : ''}`;
+  let d = '', first = -1, lastK = -1;
+  vals.forEach((v, k) => { if (v == null) return; d += (first < 0 ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1) + ' '; if (first < 0) first = k; lastK = k; });
+  const area = `${d}L${X(lastK).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} L${X(first).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} Z`;
+  const yt = [lo, (lo + hi) / 2, hi].map(v => `<line class="ch-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="ch-ax" x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${esc(fv(v))}</text>`).join('');
+  const span = t1 - t0, xt = [0, 1, 2, 3].map(i => {
+    const t = t0 + span * (i + 0.5) / 4, dd = new Date(t);
+    const l = span <= 48 * 3600e3 ? dd.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : dd.toLocaleDateString('de-DE', {weekday:'short', day:'numeric', month:'numeric'});
+    const x = L + (W - L - R) * (i + 0.5) / 4;
+    return `<text class="ch-ax" x="${x.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`;
+  }).join('');
+  const lv = vals[lastK];
+  $('#chBox').innerHTML = `<svg class="ch-svg" id="chSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf, aktuell ${esc(fv(lv))}">
+    <defs><linearGradient id="chGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5b400" stop-opacity=".45"/><stop offset="1" stop-color="#f5b400" stop-opacity="0"/></linearGradient></defs>
+    ${yt}${xt}
+    <path class="ch-area" d="${area}" fill="url(#chGrad)"/>
+    <path class="ch-line" d="${d}" pathLength="1"/>
+    <circle class="ch-dot" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
+    <circle class="ch-dot2" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
+    <line class="ch-cur" id="chCur" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>
+    <g class="ch-tip" id="chTip" visibility="hidden"><rect rx="4" height="16"/><text y="11"></text></g>
+  </svg>`;
+  const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+  $('#chStats').innerHTML = `<div><small class="lbl">Min</small><b>${esc(fv(Math.min(...nums)))}</b></div><div><small class="lbl">Max</small><b>${esc(fv(Math.max(...nums)))}</b></div><div><small class="lbl">Ø</small><b>${esc(fv(avg))}</b></div>`;
+  // Antippen/Ziehen im Diagramm zeigt den Wert zu diesem Zeitpunkt
+  const svg = $('#chSvg'), cur = $('#chCur'), tip = $('#chTip');
+  const show = ev => {
+    const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W;
+    const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / (W - L - R) * n - 0.5)));
+    const v = vals[k]; if (v == null) return;
+    const t = new Date(t0 + span * (k + 0.5) / n);
+    const lbl = `${span <= 48 * 3600e3 ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : t.toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'})} · ${fv(v)}`;
+    cur.setAttribute('x1', X(k)); cur.setAttribute('x2', X(k)); cur.setAttribute('visibility', 'visible');
+    const tx = tip.querySelector('text'); tx.textContent = lbl;
+    const tw = lbl.length * 5.6 + 10, px = Math.min(W - R - tw, Math.max(L, X(k) - tw / 2)), py = Math.max(T, Y(v) - 24);
+    tip.querySelector('rect').setAttribute('width', tw); tip.setAttribute('transform', `translate(${px.toFixed(1)},${py.toFixed(1)})`);
+    tx.setAttribute('x', 5); tip.setAttribute('visibility', 'visible');
+  };
+  svg.addEventListener('pointerdown', show); svg.addEventListener('pointermove', ev => { if (ev.buttons || ev.pointerType === 'mouse') show(ev); });
+  svg.addEventListener('pointerleave', () => { cur.setAttribute('visibility', 'hidden'); tip.setAttribute('visibility', 'hidden'); });
+}
+setInterval(() => { if (enChart && $('#chNow')){ const t = chartNowText(); if ($('#chNow').textContent !== t) $('#chNow').textContent = t; } }, 2000);
+
+$('#pv').onclick = () => { enChart = null; if (sel?.kind === 'energy') return select(null); select({kind:'energy'}); const d = energyData(); if (d) updateEnergyPanel(d); };
 insp.addEventListener('input', e => { if (e.target.id === 'enSearch'){ enFilter = e.target.value; const d = energyData(); if (d) updateEnergyPanel(d); } });
 setInterval(renderPv, 2000);
 setTimeout(renderPv, 1200);
