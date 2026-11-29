@@ -104,6 +104,19 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .gear svg{width:22px;height:22px;stroke:var(--fg);fill:none;stroke-width:1.8}
 .app:not(.use) .gear{display:none}
 .gear.home{top:calc(64px + env(safe-area-inset-top,0px))}
+.lamp{position:absolute;z-index:6;top:calc(118px + env(safe-area-inset-top,0px));right:calc(max(16px,env(safe-area-inset-right,0px)) + 8px);
+  width:28px;height:28px;border-radius:50%;border:2px solid var(--panel);padding:0;background:#9aa6ab;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.app:not(.use) .lamp{display:none}
+.lamp.ok{background:radial-gradient(circle at 35% 30%,#b7ffcf,#1fb85a 55%,#0e7a37);box-shadow:0 0 0 2px rgba(31,184,90,.25),0 0 14px 3px rgba(31,184,90,.65)}
+.lamp.err{background:radial-gradient(circle at 35% 30%,#ffc2b8,#e23b2a 55%,#9c1d12);box-shadow:0 0 0 2px rgba(226,59,42,.3),0 0 16px 4px rgba(226,59,42,.75);animation:lampblink 1.2s ease-in-out infinite}
+@keyframes lampblink{50%{box-shadow:0 0 0 2px rgba(226,59,42,.15),0 0 4px 1px rgba(226,59,42,.35);filter:brightness(.75)}}
+@media (prefers-reduced-motion: reduce){.lamp.err{animation:none}}
+.hl-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.hl-list li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.hl-list li .d{width:10px;height:10px;border-radius:50%;background:#e23b2a;flex:none;margin-top:4px}
+.hl-list li.warn .d{background:#e0a21a}
+.hl-list li b{display:block;font-size:13px}
+.hl-list li small{display:block;color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
 .wx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
 .app:not(.use) .wx{display:none}
 .wx-card{position:absolute;left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:auto;transition:box-shadow .15s;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.14)}
@@ -347,6 +360,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   </header>
   <main id="stage">
     <button id="btnEdit" class="gear" type="button" aria-label="Einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+    <button id="lamp" class="lamp" type="button" aria-label="Verbindungsstatus"></button>
     <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
     <div id="wx" class="wx" hidden>
       <div class="wx-card topbar" id="topbar" hidden>
@@ -953,6 +967,8 @@ function renderInspector(){
       <div class="row"><button class="btn warn" data-act="delroom">Raum löschen</button></div>`;
   } else if (sel.kind === 'vacuum'){
     html = vacPanelHtml();
+  } else if (sel.kind === 'health'){
+    html = healthHtml();
   } else if (sel.kind === 'camera'){
     html = camPanelHtml(sel.slot);
   } else if (sel.kind === 'energy'){
@@ -994,6 +1010,7 @@ insp.addEventListener('click', e => {
   const act = b.dataset.act;
   if (act === 'close') return select(null);
   if (sel?.kind === 'camera'){ camAction(act, b); return; }
+  if (act === 'hl-recheck'){ checkHealth(); select({kind:'health'}); toast('Erneut geprüft.'); return; }
   if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title); return; }
   if (act === 'en-src'){ enChart = {settings:true}; $('#enBack').innerHTML = sourcesHtml(); insp.scrollTop = 0; requestAnimationFrame(() => $('#enFlip').classList.add('flipped')); return; }
   if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
@@ -2161,6 +2178,81 @@ insp.addEventListener('change', e => {
 insp.addEventListener('input', e => { if (e.target.id === 'enSearch'){ enFilter = e.target.value; const d = energyData(); if (d) updateEnergyPanel(d); } });
 setInterval(renderPv, 2000);
 setTimeout(renderPv, 1200);
+
+/* ---------- Status-Lampe: Verbindung zu Home Assistant und allen genutzten Sensoren ---------- */
+let health = {ok:true, problems:[], total:0, checked:null};
+// Einmal genutzte Sensoren weiter beobachten, auch wenn sie wegen Ausfall aus der automatischen Erkennung fallen
+const knownUsed = new Map();
+try { for (const [k, v] of JSON.parse(localStorage.getItem(KEY + '-used') || '[]')) knownUsed.set(k, v); } catch(e){}
+function usedEntities(){
+  const m = new Map();
+  const add = (id, role) => { if (!id) return; const r = m.get(id) || []; if (!r.includes(role)) r.push(role); m.set(id, r); };
+  for (const it of state.items){
+    if (!it.entity) continue;
+    add(it.entity, it.type === 'heizung' ? 'Heizkörper' : it.type === 'sauger' ? 'Staubsauger-Symbol' : 'Rollo');
+  }
+  const ws = weatherState(); if (ws) add(ws.entity_id, 'Wettervorhersage');
+  add(outdoorId(), 'Außentemperatur');
+  const d = energyData();
+  if (d){ for (const e of d.pvSrc || []) add(e.id, 'Solar: PV-Leistung');
+    for (const [k, r] of [['load', 'Solar: Hausverbrauch'], ['grid', 'Solar: Netz'], ['soc', 'Solar: Akku-Ladestand'], ['bat', 'Solar: Akku-Leistung'], ['today', 'Solar: Ertrag heute']]) add(d[k]?.id, r); }
+  const v = vacState(); if (v) add(v.entity_id, 'Staubsauger');
+  [0, 1].forEach(i => add(camFor(i), `Kamera ${i + 1}`));
+  for (const c of wasteCalendars()) add(c, 'Müllkalender');
+  const ws2 = new Set([...m.keys()].filter(id => readHass()?.states[id] && readHass().states[id].state !== 'unavailable'));
+  for (const [id, roles] of m) if (ws2.has(id)) knownUsed.set(id, roles);
+  // Rollen, die jetzt ein anderer Sensor erfüllt, nicht doppelt melden
+  const filled = new Set([...m.values()].flat());
+  for (const [id, roles] of knownUsed) if (!m.has(id)){ const open = roles.filter(r => !filled.has(r) || r === 'Rollo' || r === 'Heizkörper' || r.startsWith('Solar: PV')); if (open.length) m.set(id, open); }
+  try { localStorage.setItem(KEY + '-used', JSON.stringify([...knownUsed].slice(-200))); } catch(e){}
+  return m;
+}
+function sinceText(iso){
+  const t = Date.parse(iso); if (!t) return '';
+  const min = Math.round((Date.now() - t) / 60000);
+  return min < 1 ? 'gerade eben' : min < 60 ? `seit ${min} min` : min < 48 * 60 ? `seit ${Math.round(min / 60)} h` : `seit ${Math.round(min / 1440)} Tagen`;
+}
+function checkHealth(){
+  const probs = [];
+  const hass = readHass();
+  if (!hass){ probs.push({title:'Keine Verbindung zu Home Assistant', detail:'Der Raumplaner läuft nicht im Home-Assistant-Dashboard oder die Seite hat den Kontakt verloren. Öffne ihn über das Dashboard „Raumplaner“.'}); }
+  else if (hass.connection && hass.connection.connected === false){ probs.push({title:'Verbindung zu Home Assistant unterbrochen', detail:'Die App versucht, sich neu zu verbinden. Prüfe WLAN bzw. Internet.'}); }
+  let total = 0;
+  if (hass){
+    for (const [id, roles] of usedEntities()){
+      total++;
+      const st = hass.states[id];
+      const name = st?.attributes.friendly_name || id;
+      if (!st) probs.push({title:`${name}: nicht gefunden`, detail:`${roles.join(', ')} · ${id} existiert in Home Assistant nicht mehr. Wurde das Gerät umbenannt oder entfernt?`});
+      else if (st.state === 'unavailable') probs.push({title:`${name}: nicht erreichbar`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
+      else if (st.state === 'unknown' && !id.startsWith('calendar.')) probs.push({warn:true, title:`${name}: kein Wert`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
+    }
+  }
+  if (/Fehler|nicht erreichbar/.test(syncStatus)) probs.push({warn:true, title:'Speichern in Home Assistant', detail:syncStatus});
+  health = {ok:!probs.some(p => !p.warn), problems:probs, total, checked:new Date()};
+  const l = $('#lamp');
+  l.classList.toggle('ok', health.ok); l.classList.toggle('err', !health.ok);
+  const n = probs.filter(p => !p.warn).length;
+  l.setAttribute('aria-label', health.ok ? `Alles verbunden (${total} Sensoren)${probs.length ? `, ${probs.length} Hinweise` : ''}` : `${n} Verbindungsfehler. Antippen für Details`);
+  l.title = l.getAttribute('aria-label');
+  if (sel?.kind === 'health' && $('#hlBody')){ const h = healthBody(); if ($('#hlBody').innerHTML !== h) $('#hlBody').innerHTML = h; }
+}
+function healthBody(){
+  const h = health, errs = h.problems.filter(p => !p.warn), warns = h.problems.filter(p => p.warn);
+  let out = h.ok ? `<p class="note">🟢 Alles verbunden: Home Assistant und ${h.total} Sensoren und Geräte, die der Raumplaner nutzt, sind erreichbar.</p>`
+                 : `<p class="note">🔴 ${errs.length} ${errs.length === 1 ? 'Problem' : 'Probleme'} von ${h.total} geprüften Sensoren und Geräten:</p>`;
+  if (h.problems.length) out += `<ul class="hl-list">${[...errs, ...warns].map(p => `<li class="${p.warn ? 'warn' : ''}"><span class="d"></span><span><b>${esc(p.title)}</b><small>${esc(p.detail)}</small></span></li>`).join('')}</ul>`;
+  out += `<p class="note">Zuletzt geprüft: ${h.checked ? h.checked.toLocaleTimeString('de-DE') : '–'} · automatisch alle 5 Sekunden</p>`;
+  return out;
+}
+function healthHtml(){
+  return `<div class="ih"><h2>Verbindungsstatus</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+    <div id="hlBody">${healthBody()}</div>
+    <div class="row"><button class="btn" data-act="hl-recheck">Jetzt prüfen</button></div>`;
+}
+$('#lamp').onclick = () => { checkHealth(); select(sel?.kind === 'health' ? null : {kind:'health'}); };
+setInterval(checkHealth, 5000);
+setTimeout(checkHealth, 2500);
 
 /* ---------- Kameras (Tapo Control u. a.) ---------- */
 // Alle Kameras (Tapo, Hikvision, ONVIF, …); bei Haupt-/Nebenstream nur den Hauptstream
