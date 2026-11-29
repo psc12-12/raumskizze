@@ -163,7 +163,26 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app.use .rlabel.rl.abadge{display:flex;flex-direction:row;align-items:center;gap:6px;background:var(--panel);color:var(--fg);border:1px solid var(--line);
   border-radius:999px;padding:5px 10px 5px 12px;box-shadow:0 3px 10px rgba(0,0,0,.3);font-size:12px;white-space:nowrap}
 .app.use .rlabel.rl.abadge .ic{display:none}
-.abadge .an{font-family:var(--f-display);font-weight:700;font-size:13px}
+.abadge .an{font-family:var(--f-display);font-weight:700;font-size:13px;color:var(--fg)}
+/* Kamera-Kacheln */
+.camt{overflow:hidden;padding:0;background:#000;border-radius:14px;cursor:pointer}
+.camt img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.camt .cname{position:absolute;left:8px;bottom:6px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
+.camt .clive{position:absolute;left:8px;top:6px;color:#fff;font-size:10px;font-weight:700;letter-spacing:.06em;background:rgba(214,59,47,.9);padding:1px 6px;border-radius:4px;pointer-events:none}
+.camt .rz{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;
+  background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.85) 58%,transparent 58%,transparent 70%,rgba(255,255,255,.85) 70%,rgba(255,255,255,.85) 78%,transparent 78%)}
+.camt .cmsg{position:absolute;inset:0;display:grid;place-items:center;color:#cfd8dc;font-size:12px;text-align:center;padding:8px;pointer-events:none}
+#insp.cam{max-height:88%}
+.cam-live{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;max-width:100%}
+.cam-live video,.cam-live img{width:100%;height:100%;object-fit:contain;display:block}
+.cam-st{position:absolute;left:8px;top:8px;font-size:11px;color:#fff;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px}
+.btn.talk.on{background:#d63b2f;border-color:#d63b2f;color:#fff;animation:rlpulse 1.4s ease-in-out infinite}
+.btn.snd.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.ptz{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,40px);gap:4px;justify-content:center}
+.ptz .btn{padding:0;font-size:16px}
+.cam-grp{font-family:var(--f-display);font-weight:700;font-size:13px;margin-top:4px}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.cam-ctl .field{gap:4px}
 .abadge .ch{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:var(--bg);font-weight:600;font-variant-numeric:tabular-nums}
 .abadge .ch.cold{color:#2f7bd8}.abadge .ch.warm{color:#d9651c}
 .abadge .ch.heat{background:#e8452c;color:#fff}
@@ -351,6 +370,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <button class="wx-card waste" id="waste" type="button" hidden aria-label="Müllkalender öffnen">
         <span class="em" aria-hidden="true">🗑️</span><span class="wt"><b id="wasteT">Müll</b><small id="wasteS"></small></span><span class="dots" id="wasteDots"></span>
       </button>
+      <div class="wx-card camt" id="cam1" hidden role="button" tabindex="0" aria-label="Kamera 1 öffnen"><img alt=""><span class="cmsg"></span><span class="clive">LIVE</span><span class="cname"></span><span class="rz" title="Größe ändern"></span></div>
+      <div class="wx-card camt" id="cam2" hidden role="button" tabindex="0" aria-label="Kamera 2 öffnen"><img alt=""><span class="cmsg"></span><span class="clive">LIVE</span><span class="cname"></span><span class="rz" title="Größe ändern"></span></div>
       <div class="wx-card vac" id="vac" hidden>
         <button id="vacMain" class="vac-main" type="button"><span class="em" aria-hidden="true">🧹</span><span id="vacLbl">Staubsauger starten</span><small id="vacSub"></small></button>
         <button id="vacMore" class="vac-more" type="button" aria-label="Alle Staubsauger-Optionen">⋯</button>
@@ -774,6 +795,7 @@ let sel = null; // {kind:'item'|'room'|'plan', id}
 function findItem(id){ return state.items.find(i => i.id === id); }
 function findRoom(id){ return state.rooms.find(r => r.id === id); }
 function select(s){ invalidate();
+  if (sel?.kind === 'camera' && !(s?.kind === 'camera' && s.slot === sel.slot)) stopLive();
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -931,6 +953,8 @@ function renderInspector(){
       <div class="row"><button class="btn warn" data-act="delroom">Raum löschen</button></div>`;
   } else if (sel.kind === 'vacuum'){
     html = vacPanelHtml();
+  } else if (sel.kind === 'camera'){
+    html = camPanelHtml(sel.slot);
   } else if (sel.kind === 'energy'){
     html = energyPanelHtml();
   } else if (sel.kind === 'waste'){
@@ -962,11 +986,14 @@ function renderInspector(){
   }
   insp.innerHTML = html; insp.hidden = false;
   insp.classList.toggle('big', sel.kind === 'waste' || sel.kind === 'energy');
+  insp.classList.toggle('cam', sel.kind === 'camera');
+  if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
 insp.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'close') return select(null);
+  if (sel?.kind === 'camera'){ camAction(act, b); return; }
   if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title); return; }
   if (act === 'en-src'){ enChart = {settings:true}; $('#enBack').innerHTML = sourcesHtml(); insp.scrollTop = 0; requestAnimationFrame(() => $('#enFlip').classList.add('flipped')); return; }
   if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
@@ -1199,7 +1226,8 @@ function fitPersp(){
   // Freier Bereich zwischen oberer Leiste und unteren Pillen
   const H = stage.clientHeight || 1, pvE = $('#pv'), vcE = $('#vac'), tbE = $('#topbar');
   const top = useMode && tbE.offsetParent ? tbE.offsetHeight + 20 : 0;
-  const bottom = useMode ? 14 + (pvE.offsetParent ? pvE.offsetHeight + 8 : 0) + (vcE.offsetParent ? vcE.offsetHeight + 8 : 0) : 0;
+  const camE = ['#cam1', '#cam2'].map(q => $(q)).filter(e => e.offsetParent && !(state.wpos?.[e.id]?.fx != null));
+  const bottom = useMode ? 14 + (pvE.offsetParent ? pvE.offsetHeight + 8 : 0) + (vcE.offsetParent ? vcE.offsetHeight + 8 : 0) + (camE.length ? Math.max(...camE.map(e => e.offsetHeight)) + 8 : 0) : 0;
   const free = Math.max(0.4, (H - top - bottom) / H);
   const dist = 1.03 * Math.max((h/2) / Math.tan(vfov/2) / free, (w/2) / Math.tan(hfov/2)) + 0.3;
   const wpp = 2 * dist * Math.tan(vfov/2) / H;
@@ -2134,8 +2162,249 @@ insp.addEventListener('input', e => { if (e.target.id === 'enSearch'){ enFilter 
 setInterval(renderPv, 2000);
 setTimeout(renderPv, 1200);
 
+/* ---------- Kameras (Tapo Control u. a.) ---------- */
+function camList(){
+  if (!HASS) return [];
+  const ents = HASS.entities || {};
+  let c = Object.keys(HASS.states).filter(k => k.startsWith('camera.'));
+  const tapo = c.filter(k => ents[k]?.platform === 'tapo_control');
+  if (tapo.length) c = tapo;
+  c = c.filter(k => !/_map(_\d+)?$/.test(k) && ents[k]?.platform !== 'dreame_vacuum');
+  const all = new Set(c);
+  c = c.filter(k => !(/_sd$/.test(k) && all.has(k.replace(/_sd$/, '_hd'))));
+  return c.sort();
+}
+function camFor(slot){
+  const cfg = state.cams || [], ok = x => x && HASS?.states[x];
+  if (ok(cfg[slot])) return cfg[slot];
+  const used = new Set(cfg.filter((x, i) => i !== slot && ok(x)));
+  const free = camList().filter(k => !used.has(k));
+  if (slot === 0) return free[0] || null;
+  return (ok(cfg[0]) ? free[0] : free[1]) || null;
+}
+const camName = id => (HASS?.states[id]?.attributes.friendly_name || id).replace(/\s*(HD|SD|Stream|Kamera)\s*$/i, '');
+function updateCamTiles(){
+  ['cam1', 'cam2'].forEach((id, slot) => {
+    const el = $('#' + id), ent = camFor(slot);
+    if (!ent){ el.hidden = true; return; }
+    el.hidden = false;
+    const st = HASS.states[ent], pic = st.attributes.entity_picture;
+    el.querySelector('.cname').textContent = camName(ent);
+    el.setAttribute('aria-label', `${camName(ent)}: Kamera öffnen`);
+    const off = st.state === 'unavailable';
+    el.querySelector('.cmsg').textContent = off ? 'Kamera nicht erreichbar' : '';
+    el.querySelector('.clive').style.display = off ? 'none' : '';
+    if (pic && !off && useMode && !document.hidden){ const img = el.querySelector('img'); const u = pic + (pic.includes('?') ? '&' : '?') + '_t=' + Math.floor(Date.now() / 10000); if (img.getAttribute('src') !== u) img.src = u; }
+  });
+}
+setInterval(updateCamTiles, 5000);
+setTimeout(updateCamTiles, 1500);
+['cam1', 'cam2'].forEach((id, slot) => {
+  const el = $('#' + id);
+  el.addEventListener('click', () => select(sel?.kind === 'camera' && sel.slot === slot ? null : {kind:'camera', slot}));
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); el.click(); } });
+  // Größe ändern über den Griff unten rechts
+  const rz = el.querySelector('.rz');
+  rz.addEventListener('pointerdown', e => {
+    e.stopPropagation(); e.preventDefault();
+    const W = stage.clientWidth, H = stage.clientHeight, w0 = el.offsetWidth, h0 = el.offsetHeight, sx = e.clientX, sy = e.clientY;
+    rz.setPointerCapture(e.pointerId); el.classList.add('wdrag'); el._resizing = true;
+    const y0 = el._y || 0;
+    const mv = ev => {
+      const w = Math.max(120, Math.min(W - (el._x || 0) - 4, w0 + ev.clientX - sx)), h = Math.max(68, Math.min(H - 70, h0 + ev.clientY - sy));
+      // am unteren Rand wächst die Kachel nach oben
+      const y = Math.min(y0, H - h - 14); el._y = Math.max(0, y);
+      el.style.width = w + 'px'; el.style.height = h + 'px';
+      el.style.transform = `translate(${Math.round(el._x || 0)}px, ${Math.round(el._y)}px)`;
+    };
+    const up = () => {
+      rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); rz.removeEventListener('pointercancel', up);
+      el.classList.remove('wdrag'); el._resizing = false;
+      state.wpos = {...(state.wpos || {}), [id]: {fx:(el._x || 0) / W, fy:(el._y || 0) / H, fw:el.offsetWidth / W, fh:el.offsetHeight / H}};
+      save(); layoutWidgets();
+      const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
+      el.addEventListener('click', stop, {capture:true, once:true}); setTimeout(() => el.removeEventListener('click', stop, {capture:true}), 400);
+    };
+    rz.addEventListener('pointermove', mv); rz.addEventListener('pointerup', up); rz.addEventListener('pointercancel', up);
+  });
+});
+
+// Alle Entitäten desselben Geräts (Schalter, Auswahl, Knöpfe, Werte …)
+function camDevice(ent){
+  const ents = HASS?.entities || {}, dev = ents[ent]?.device_id;
+  if (!dev) return [];
+  const devName = HASS.devices?.[dev]?.name_by_user || HASS.devices?.[dev]?.name || '';
+  return Object.keys(ents).filter(k => ents[k].device_id === dev && k !== ent && HASS.states[k] && !ents[k].hidden)
+    .map(k => { let n = HASS.states[k].attributes.friendly_name || k; if (devName && n.startsWith(devName)) n = n.slice(devName.length).trim() || n; return {id:k, st:HASS.states[k], dom:k.split('.')[0], name:n}; })
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+const PTZ_RE = {up:/(move|bewegen|schwenk).*(up|hoch|oben)|(^|_)up$|tilt_up|nach_oben/i, down:/(move|bewegen|schwenk).*(down|runter|unten)|(^|_)down$|tilt_down|nach_unten/i,
+  left:/(move|bewegen|schwenk).*(left|links)|(^|_)left$|pan_left|nach_links/i, right:/(move|bewegen|schwenk).*(right|rechts)|(^|_)right$|pan_right|nach_rechts/i};
+function camCtlHtml(ent){
+  const L = camDevice(ent);
+  if (!L.length) return '<p class="note">Zu dieser Kamera wurden keine weiteren Funktionen gefunden.</p>';
+  const ptz = {}; for (const e of L) if (e.dom === 'button') for (const [k, re] of Object.entries(PTZ_RE)) if (!ptz[k] && (re.test(e.id) || re.test(e.name))) ptz[k] = e.id;
+  const ptzIds = new Set(Object.values(ptz));
+  const g = d => L.filter(e => d.includes(e.dom) && !ptzIds.has(e.id));
+  let h = '';
+  if (Object.keys(ptz).length){
+    const pb = (k, t) => ptz[k] ? `<button class="btn" data-act="cam-press" data-ent="${ptz[k]}" aria-label="Kamera ${t}">${{up:'▲',down:'▼',left:'◀',right:'▶'}[k]}</button>` : '<span></span>';
+    h += `<div class="cam-grp">Schwenken</div><div class="ptz"><span></span>${pb('up','hoch')}<span></span>${pb('left','links')}<span></span>${pb('right','rechts')}<span></span>${pb('down','runter')}<span></span></div>`;
+  }
+  const sw = g(['switch', 'light', 'siren', 'input_boolean']);
+  if (sw.length) h += `<div class="cam-grp">Schalter</div><div class="row">${sw.map(e => `<button class="btn chip${e.st.state === 'on' ? ' on' : ''}" data-act="cam-toggle" data-ent="${e.id}" aria-pressed="${e.st.state === 'on'}"${e.st.state === 'unavailable' ? ' disabled' : ''}>${esc(e.name)}</button>`).join('')}</div>`;
+  const se = g(['select']);
+  if (se.length) h += `<div class="cam-grp">Einstellungen</div>${se.map(e => `<div class="field"><label class="lbl" for="cs_${e.id}">${esc(e.name)}</label><select id="cs_${e.id}" data-cam-select="${e.id}">${(e.st.attributes.options || []).map(o => `<option${o === e.st.state ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`).join('')}`;
+  const nu = g(['number']);
+  if (nu.length) h += nu.map(e => { const a = e.st.attributes; return `<div class="field"><label class="lbl" for="cn_${e.id}">${esc(e.name)} · <span>${esc(fmtState(e.st))}</span></label><input type="range" id="cn_${e.id}" data-cam-number="${e.id}" min="${a.min ?? 0}" max="${a.max ?? 100}" step="${a.step ?? 1}" value="${numOr(e.st.state) ?? a.min ?? 0}"></div>`; }).join('');
+  const bt = g(['button']);
+  if (bt.length) h += `<div class="cam-grp">Aktionen</div><div class="row">${bt.map(e => `<button class="btn" data-act="cam-press" data-ent="${e.id}">${esc(e.name)}</button>`).join('')}</div>`;
+  const inf = g(['sensor', 'binary_sensor', 'update']);
+  if (inf.length) h += `<div class="cam-grp">Infos</div><ul class="en-list">${inf.map(e => `<li><span>${esc(e.name)}</span><span>${esc(e.dom === 'binary_sensor' ? ({on:'ja', off:'nein'}[e.st.state] || e.st.state) : fmtState(e.st))}</span></li>`).join('')}</ul>`;
+  return h;
+}
+function camPanelHtml(slot){
+  const ent = camFor(slot), list = camList();
+  if (!ent) return `<div class="ih"><h2>Kamera</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><p class="note">Keine Kamera in Home Assistant gefunden.</p>`;
+  return `<div class="ih"><h2>${esc(camName(ent))}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+    <div class="cam-live"><video id="camVid" playsinline autoplay></video><img id="camImg" alt="" hidden><span class="cam-st" id="camSt">Verbinde …</span></div>
+    <div class="row"><button class="btn snd on" data-act="cam-snd" id="camSnd" aria-pressed="true">🔊 Ton an</button>
+      <button class="btn talk" data-act="cam-talk" id="camTalk" aria-pressed="false">🎤 Sprechen</button>
+      <button class="btn" data-act="cam-full">⛶ Vollbild</button></div>
+    <p class="note" id="camTalkInfo"></p>
+    <div class="cam-ctl" id="camCtl">${camCtlHtml(ent)}</div>
+    ${list.length > 1 ? `<div class="field"><label class="lbl" for="camPick">Kamera in diesem Feld</label><select id="camPick">${list.map(k => `<option value="${esc(k)}"${k === ent ? ' selected' : ''}>${esc(camName(k))}</option>`).join('')}</select></div>` : ''}`;
+}
+function haCall(domain, service, data){
+  try { const r = HASS.callService(domain, service, data); if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen'))); }
+  catch(e){ toast('Home Assistant: Befehl fehlgeschlagen'); }
+}
+function camAction(act, b){
+  const ent = b.dataset.ent;
+  if (act === 'cam-toggle'){ const dom = ent.split('.')[0]; haCall(dom, 'toggle', {entity_id:ent}); b.classList.toggle('on'); }
+  if (act === 'cam-press'){ haCall('button', 'press', {entity_id:ent}); }
+  if (act === 'cam-snd'){ const v = $('#camVid'); v.muted = !v.muted; if (!v.muted) v.play().catch(() => {}); setSndBtn(); }
+  if (act === 'cam-talk'){ setTalk(!camTalkOn); }
+  if (act === 'cam-full'){ const v = $('#camImg').hidden ? $('#camVid') : $('#camImg'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); }
+}
+insp.addEventListener('change', e => {
+  if (sel?.kind !== 'camera') return;
+  const t = e.target;
+  if (t.id === 'camPick'){ state.cams = [...(state.cams || [null, null])]; state.cams[sel.slot] = t.value; save(); updateCamTiles(); stopLive(); select({kind:'camera', slot:sel.slot}); }
+  if (t.dataset.camSelect) haCall('select', 'select_option', {entity_id:t.dataset.camSelect, option:t.value});
+  if (t.dataset.camNumber) haCall('number', 'set_value', {entity_id:t.dataset.camNumber, value:+t.value});
+});
+setInterval(() => {
+  if (sel?.kind !== 'camera' || !$('#camCtl')) return;
+  if (document.activeElement && $('#camCtl').contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
+  const h = camCtlHtml(camFor(sel.slot)); if ($('#camCtl').innerHTML !== h) $('#camCtl').innerHTML = h;
+}, 3000);
+
+/* Livebild per WebRTC (mit Ton), Mikrofon zum Sprechen; Ersatz: MJPEG ohne Ton */
+let camPc = null, camUnsub = null, camMic = null, camSession = null, camEnt = null, camTalkOn = false, camTimer = null;
+function setSndBtn(){ const v = $('#camVid'), b = $('#camSnd'); if (!v || !b) return; b.classList.toggle('on', !v.muted); b.textContent = v.muted ? '🔇 Ton aus' : '🔊 Ton an'; b.setAttribute('aria-pressed', !v.muted); }
+function talkInfo(t){ const el = $('#camTalkInfo'); if (el) el.textContent = t; }
+function setTalk(on){
+  const b = $('#camTalk');
+  if (on && !camMic){ talkInfo(camTalkReason || 'Mikrofon nicht verfügbar.'); on = false; }
+  camTalkOn = on;
+  camMic?.getAudioTracks().forEach(t => t.enabled = on);
+  if (b){ b.classList.toggle('on', on); b.textContent = on ? '🎤 Sprechen an' : '🎤 Sprechen'; b.setAttribute('aria-pressed', on); }
+}
+let camTalkReason = '';
+function stopLive(){
+  clearTimeout(camTimer);
+  try { camUnsub && camUnsub(); } catch(e){}
+  try { camPc && camPc.close(); } catch(e){}
+  camMic?.getTracks().forEach(t => t.stop());
+  camPc = camUnsub = camMic = camSession = camEnt = null; camTalkOn = false;
+  const img = $('#camImg'); if (img) img.removeAttribute('src');
+}
+function camFallback(ent, why){
+  if (camEnt !== ent) return;
+  try { camPc && camPc.close(); } catch(e){}
+  const st = HASS.states[ent], img = $('#camImg'), v = $('#camVid');
+  if (!img || !st) return;
+  img.src = `/api/camera_proxy_stream/${ent}?token=${st.attributes.access_token}`;
+  img.hidden = false; if (v) v.hidden = true;
+  $('#camSt').textContent = 'Livebild ohne Ton';
+  for (const q of ['#camSnd', '#camTalk']){ const b = $(q); if (b){ b.disabled = true; b.classList.remove('on'); } }
+  if ($('#camSnd')) $('#camSnd').textContent = '🔇 kein Ton';
+  talkInfo(`Ton und Sprechen sind über diesen Weg nicht möglich (${why}).`);
+}
+async function startLive(ent){
+  stopLive(); camEnt = ent;
+  const v = $('#camVid'), stEl = $('#camSt'); if (!v) return;
+  const conn = HASS?.connection;
+  if (!conn?.subscribeMessage) return camFallback(ent, 'keine Verbindung');
+  try {
+    const caps = await conn.sendMessagePromise({type:'camera/capabilities', entity_id:ent}).catch(() => null);
+    if (caps && !(caps.frontend_stream_types || []).includes('web_rtc')) return camFallback(ent, 'Kamera liefert kein WebRTC');
+    const cfg = await conn.sendMessagePromise({type:'camera/webrtc/get_client_config', entity_id:ent}).catch(() => ({}));
+    if (camEnt !== ent) return;
+    const pc = new RTCPeerConnection(cfg?.configuration || {}); camPc = pc;
+    pc.addTransceiver('video', {direction:'recvonly'});
+    // Mikrofon: braucht HTTPS und die Freigabe "microphone" in der Webseiten-Karte
+    camTalkReason = '';
+    if (!window.isSecureContext) camTalkReason = 'Sprechen braucht eine HTTPS-Verbindung zu Home Assistant.';
+    else if (!navigator.mediaDevices?.getUserMedia) camTalkReason = 'Dieser Browser erlaubt hier kein Mikrofon.';
+    else {
+      try { camMic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}}); }
+      catch(e){ camTalkReason = e?.name === 'NotAllowedError' ? 'Mikrofon blockiert. In der Webseiten-Karte muss „allow: microphone“ stehen und der Zugriff erlaubt sein.' : 'Kein Mikrofon gefunden.'; }
+    }
+    if (camEnt !== ent){ camMic?.getTracks().forEach(t => t.stop()); return; }
+    if (camMic) pc.addTransceiver(camMic.getAudioTracks()[0], {direction:'sendrecv'}); else pc.addTransceiver('audio', {direction:'recvonly'});
+    if (cfg?.dataChannel) pc.createDataChannel(cfg.dataChannel);
+    const ms = new MediaStream();
+    pc.ontrack = e => { ms.addTrack(e.track); v.srcObject = ms; v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); setSndBtn(); }); setSndBtn(); };
+    const pending = [];
+    const sendCand = c => conn.sendMessagePromise({type:'camera/webrtc/candidate', entity_id:ent, session_id:camSession, candidate:c}).catch(() => {});
+    pc.onicecandidate = e => { if (!e.candidate) return; const c = e.candidate.toJSON(); camSession ? sendCand(c) : pending.push(c); };
+    pc.onconnectionstatechange = () => {
+      if (camPc !== pc) return;
+      const s = pc.connectionState;
+      stEl.textContent = {connected:'● Live', connecting:'Verbinde …', failed:'Verbindung fehlgeschlagen', disconnected:'Verbindung unterbrochen'}[s] || s;
+      if (s === 'connected'){
+        clearTimeout(camTimer);
+        const tr = pc.getTransceivers().find(t => t.sender?.track?.kind === 'audio');
+        const canTalk = tr && ['sendrecv', 'sendonly'].includes(tr.currentDirection);
+        if (camMic && canTalk){ setTalk(true); talkInfo('Sprechen ist eingeschaltet. Tippe auf „Sprechen an“, um das Mikrofon stummzuschalten.'); }
+        else if (camMic){ camTalkReason = 'Die Kamera nimmt über diesen Weg keinen Ton an (Gegensprechen braucht go2rtc mit „tapo://“).'; setTalk(false); talkInfo(camTalkReason); }
+        else talkInfo(camTalkReason);
+      }
+      if (s === 'failed') camFallback(ent, 'WebRTC fehlgeschlagen');
+    };
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    camUnsub = await conn.subscribeMessage(async ev => {
+      if (camPc !== pc) return;
+      if (ev.type === 'session'){ camSession = ev.session_id; pending.splice(0).forEach(sendCand); }
+      else if (ev.type === 'answer'){ try { await pc.setRemoteDescription({type:'answer', sdp:ev.answer}); } catch(e){ camFallback(ent, 'Antwort ungültig'); } }
+      else if (ev.type === 'candidate'){
+        const c = ev.candidate;
+        try { await pc.addIceCandidate(typeof c === 'string' ? {candidate:c, sdpMLineIndex:0} : {candidate:c.candidate, sdpMid:c.sdpMid ?? c.sdp_mid ?? null, sdpMLineIndex:c.sdpMLineIndex ?? c.sdp_m_line_index ?? 0}); } catch(e){}
+      }
+      else if (ev.type === 'error') camFallback(ent, ev.message || ev.code || 'Fehler');
+    }, {type:'camera/webrtc/offer', entity_id:ent, offer:offer.sdp});
+    camTimer = setTimeout(() => { if (camPc === pc && pc.connectionState !== 'connected') camFallback(ent, 'Zeitüberschreitung'); }, 15000);
+  } catch(e){ camFallback(ent, e?.message || 'Fehler'); }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && sel?.kind === 'camera'){ select(null); } });
+
 /* ---------- Kacheln oben: frei verschiebbar ---------- */
-const WIDGETS = ['topbar', 'wxNow', 'wxFc', 'pv', 'vac'];
+const WIDGETS = ['topbar', 'wxNow', 'wxFc', 'cam1', 'cam2', 'pv', 'vac'];
+// Größe und Zeilenhöhe der Kamera-Kacheln
+function camLayout(W, H){
+  const els = ['cam1', 'cam2'].map(id => $('#' + id)).filter(e => !e.hidden);
+  const defW = Math.min(360, (W - 32 - 8) / 2);
+  for (const e of els){
+    if (e._resizing) continue;
+    const p = state.wpos?.[e.id];
+    const cw = p?.fw ? p.fw * W : defW, ch = p?.fh ? p.fh * H : cw * 9 / 16;
+    e.style.width = Math.round(cw) + 'px'; e.style.height = Math.round(ch) + 'px';
+  }
+  const row = els.filter(e => !(state.wpos?.[e.id]?.fx != null)).map(e => e.offsetHeight);
+  return row.length ? Math.max(...row) + 8 : 0;
+}
 var wxOpen = false, wxHasFc = false;
 let wdrag = null;
 function layoutWidgets(){
@@ -2145,20 +2414,22 @@ function layoutWidgets(){
   $('#topbar').classList.toggle('open', wxOpen);
   let y = 12, bx = 16;
   const tbH = $('#topbar').hidden ? 0 : $('#topbar').offsetHeight + 8;
+  const camOff = camLayout(W, H);
   for (const id of WIDGETS){
     const el = $('#' + id); if (!el || el.hidden) continue;
-    const pill = id === 'topbar' || id === 'vac';
-    el.style.width = pill ? 'auto' : width + 'px';
-    if (wdrag?.el === el){ continue; }
+    const pill = id === 'topbar' || id === 'vac', isCam = id === 'cam1' || id === 'cam2';
+    if (!isCam) el.style.width = pill ? 'auto' : width + 'px';
+    if (wdrag?.el === el || el._resizing){ continue; }
     const p = state.wpos?.[id];
     let x = 16, yy;
-    if (id === 'pv'){ yy = H - el.offsetHeight - 14; }
+    if (isCam){ yy = H - el.offsetHeight - 14; if (!p) { x = bx; bx += el.offsetWidth + 8; } }
+    else if (id === 'pv'){ yy = H - el.offsetHeight - 14 - camOff; }
     else if (id === 'vac'){
       // Staubsauger-Pille über der Solar-Kachel (oder ganz unten, wenn keine Solar-Kachel da ist)
-      const pv = $('#pv'); yy = H - el.offsetHeight - 14 - (pv.offsetParent ? pv.offsetHeight + 8 : 0);
+      const pv = $('#pv'); yy = H - el.offsetHeight - 14 - camOff - (pv.offsetParent ? pv.offsetHeight + 8 : 0);
     } else if (id === 'topbar'){ yy = 12; }
     else { yy = y + tbH; if (!p) y += el.offsetHeight + 8; }
-    if (p){ x = p.fx * W; yy = p.fy * H; }
+    if (p && p.fx != null){ x = p.fx * W; yy = p.fy * H; }
     x = Math.min(Math.max(0, x), Math.max(0, W - el.offsetWidth)); yy = Math.min(Math.max(0, yy), Math.max(0, H - el.offsetHeight));
     el._x = x; el._y = yy;
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(yy)}px)`;
@@ -2188,7 +2459,7 @@ function endWidgetDrag(e){
   const d = wdrag; wdrag = null;
   if (!d.moved) return;
   d.el.classList.remove('wdrag');
-  state.wpos = {...(state.wpos || {}), [d.id]: {fx:d.el._x / stage.clientWidth, fy:d.el._y / stage.clientHeight}};
+  state.wpos = {...(state.wpos || {}), [d.id]: {...(state.wpos?.[d.id] || {}), fx:d.el._x / stage.clientWidth, fy:d.el._y / stage.clientHeight}};
   save();
   // Der Klick nach dem Ziehen soll nichts auslösen
   const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
