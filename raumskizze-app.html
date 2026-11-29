@@ -156,6 +156,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app.use .rl.vdock .ic{background:#fff;color:#2b3136;border-radius:50%}
 .app.use .rl.vclean .ic{background:#22a95a;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(40,200,110,.9),0 0 24px 8px rgba(40,200,110,.45)}
 .app.use .rl.vret .ic{background:#f0b323;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(245,185,40,.9),0 0 24px 8px rgba(245,185,40,.45)}
+.btn.chip{padding:6px 10px;font-size:12px;border-radius:999px}
+.btn.chip.on{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.btn:disabled{opacity:.5;cursor:default}
+.app.use .rlabel.rl.roompin .ic{display:none}
+.app.use .rlabel.rl.roompin .tx{font-size:12px;padding:4px 10px;background:#fff;border:2px solid #22a95a;color:#1b5e36;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.app.use .rlabel.rl.roompin.on .tx{background:#22a95a;color:#fff}
 .app.use .rl.bot .ic{width:26px;height:26px;border-radius:50%;background:#22a95a;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(40,200,110,.9)}
 .app.use .rl.bot .ic svg{width:16px;height:16px}
 .rlabel.rl.calpt{background:#d63b2f!important;color:#fff!important;border-color:#d63b2f!important}
@@ -806,6 +812,9 @@ insp.addEventListener('click', e => {
     const m = {'vc-start':['start','Staubsauger startet.'], 'vc-pause':['pause','Staubsauger pausiert.'], 'vc-stop':['stop','Staubsauger stoppt.'],
                'vc-home':['return_to_base','Staubsauger fährt zur Station.'], 'vc-spot':['clean_spot','Spot-Reinigung startet.'], 'vc-locate':['locate','Staubsauger meldet sich.']}[act];
     if (m){ vacCmd(m[0]); toast(m[1]); }
+    if (act === 'vr-toggle'){ const id = +b.dataset.id; vacSelRooms.has(id) ? vacSelRooms.delete(id) : vacSelRooms.add(id); select({kind:'vacuum'}); }
+    if (act === 'vr-clear'){ vacSelRooms.clear(); select({kind:'vacuum'}); }
+    if (act === 'vr-go'){ cleanRooms(); select({kind:'vacuum'}); }
     return;
   }
   if (sel?.kind === 'item'){
@@ -1327,6 +1336,51 @@ function vacCmd(svc, data={}){
   } catch(e){ toast('Home Assistant: Befehl fehlgeschlagen'); }
 }
 function vacHas(v, f){ const sf = v.attributes.supported_features; return sf == null || (sf & f) !== 0; }
+/* ---------- Räume saugen (Dreame: dreame_vacuum.vacuum_clean_segment) ---------- */
+const vacSelRooms = new Set();
+const roomName = n => String(n || '').replace(/_/g, ' ');
+function vacRooms(v){
+  if (!v) return [];
+  let r = v.attributes.rooms;
+  if (r && !Array.isArray(r) && typeof r === 'object'){
+    const sel = v.attributes.selected_map;
+    r = (sel && r[sel]) || Object.values(r).find(Array.isArray) || Object.entries(r).map(([id, x]) => ({id:+id, ...x}));
+  }
+  if (!Array.isArray(r) || !r.length){
+    const c = vacCam(v)?.attributes.rooms;
+    if (c && typeof c === 'object') r = Array.isArray(c) ? c : Object.entries(c).map(([id, x]) => ({id:+id, ...x}));
+  }
+  return (Array.isArray(r) ? r : []).filter(x => x && x.id != null && (x.name || x.room_id || x.id))
+    .map(x => ({id:+(x.room_id ?? x.id), name:roomName(x.name || `Raum ${x.id}`), index:x.index ?? 99}))
+    .sort((a,b) => a.index - b.index || a.name.localeCompare(b.name, 'de'));
+}
+// Raummitte in Sauger-Koordinaten (aus der Karte), falls vorhanden
+function vacRoomCenters(v){
+  const c = vacCam(v)?.attributes.rooms, out = new Map();
+  if (!c || typeof c !== 'object') return out;
+  const list = Array.isArray(c) ? c : Object.entries(c).map(([id, x]) => ({id:+id, ...x}));
+  for (const x of list){
+    if (!x) continue;
+    const id = +(x.room_id ?? x.id);
+    let cx = numOr(x.x), cy = numOr(x.y);
+    if ((cx == null || cy == null) && [x.x0, x.y0, x.x1, x.y1].every(q => numOr(q) != null)){ cx = (+x.x0 + +x.x1) / 2; cy = (+x.y0 + +x.y1) / 2; }
+    if (cx != null && cy != null) out.set(id, [cx, cy]);
+  }
+  return out;
+}
+function canCleanRooms(){ return !!HASS?.services?.dreame_vacuum?.vacuum_clean_segment; }
+function cleanRooms(){
+  const v = vacState(); if (!v || !vacSelRooms.size) return;
+  const ids = [...vacSelRooms], names = vacRooms(v).filter(r => vacSelRooms.has(r.id)).map(r => r.name);
+  try {
+    const r = HASS.callService('dreame_vacuum', 'vacuum_clean_segment', {entity_id:v.entity_id, segments:ids});
+    if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Raumreinigung fehlgeschlagen')));
+    toast(`Staubsauger saugt: ${names.join(', ')}`);
+    vacSelRooms.clear();
+  } catch(e){ toast('Home Assistant: Raumreinigung fehlgeschlagen'); }
+}
+function vacSauger(v){ return state.items.find(i => i.type === 'sauger' && i.cal && (!i.entity || i.entity === v?.entity_id)); }
+
 function vacPanelHtml(){
   const v = vacState(); if (!v) return '<p class="note">Kein Staubsauger in Home Assistant gefunden.</p>';
   const list = vacList(), a = v.attributes;
@@ -1337,6 +1391,14 @@ function vacPanelHtml(){
     <div class="row">${btn('vc-home','⌂ Zur Station',VF.RETURN_HOME)}${btn('vc-spot','◎ Spot-Reinigung',VF.CLEAN_SPOT)}${btn('vc-locate','🔔 Finden',VF.LOCATE)}</div>`;
   if (Array.isArray(a.fan_speed_list) && a.fan_speed_list.length && vacHas(v, VF.FAN_SPEED))
     h += `<div class="field"><label class="lbl" for="vacFan">Saugstärke</label><select id="vacFan">${a.fan_speed_list.map(f => `<option${f===a.fan_speed?' selected':''}>${esc(f)}</option>`).join('')}</select></div>`;
+  const rooms = vacRooms(v);
+  if (rooms.length && canCleanRooms()){
+    const n = vacSelRooms.size, onPlan = vacSauger(v) && vacRoomCenters(v).size;
+    h += `<div class="field"><span class="lbl">Räume saugen</span>
+      <div class="row">${rooms.map(r => `<button class="btn chip${vacSelRooms.has(r.id) ? ' on' : ''}" data-act="vr-toggle" data-id="${r.id}" aria-pressed="${vacSelRooms.has(r.id)}">${esc(r.name)}</button>`).join('')}</div>
+      <div class="row"><button class="btn on" data-act="vr-go"${n ? '' : ' disabled'}>🧹 ${n ? (n === 1 ? 'Diesen Raum saugen' : `${n} Räume saugen`) : 'Raum antippen'}</button>${n ? '<button class="btn" data-act="vr-clear">Auswahl leeren</button>' : ''}</div>
+      ${onPlan ? '<p class="note">Du kannst die Räume auch direkt auf dem Plan antippen.</p>' : ''}</div>`;
+  }
   if (list.length > 1)
     h += `<div class="field"><label class="lbl" for="vacEnt">Gerät</label><select id="vacEnt">${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id===v.entity_id?' selected':''}>${esc(x.attributes.friendly_name || x.entity_id)}</option>`).join('')}</select></div>`;
   return h;
@@ -1487,6 +1549,24 @@ function updateRollos(){
     tmpV.set(it.x, useMode ? 0.1 : it.type === 'bild' ? 1.5 + it.h/2 + 0.25 : (mode === '3d' ? RY0 + RH + 0.35 : 0.1), it.z).project(cam());
     el.setAttribute('aria-label', txt);
     placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+  }
+  if (useMode && sel?.kind === 'vacuum' && canCleanRooms()){
+    const v = vacState(), sg = vacSauger(v), centers = sg ? vacRoomCenters(v) : null;
+    if (sg && centers?.size) for (const r of vacRooms(v)){
+      const c = centers.get(r.id); if (!c) continue;
+      const pt = vacToPlan(sg.cal, c[0], c[1]); if (!pt) continue;
+      const key = 'room:' + r.id; seen.add(key);
+      let re = rolloLabels.get(key);
+      if (!re){ re = document.createElement('button'); re.type = 'button'; re.className = 'rlabel rl roompin';
+        re.innerHTML = '<span class="ic"></span><span class="tx"></span>'; const rid = r.id;
+        re.addEventListener('click', () => { vacSelRooms.has(rid) ? vacSelRooms.delete(rid) : vacSelRooms.add(rid); select({kind:'vacuum'}); });
+        labelsEl.appendChild(re); rolloLabels.set(key, re); }
+      const on = vacSelRooms.has(r.id);
+      if (re.lastChild.textContent !== r.name) re.lastChild.textContent = r.name;
+      re.classList.toggle('on', on); re.setAttribute('aria-pressed', on); re.setAttribute('aria-label', `${r.name} ${on ? 'abwählen' : 'zum Saugen auswählen'}`);
+      tmpV.set(pt[0], 0.1, pt[1]).project(cam());
+      placed.push({el:re, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+    }
   }
   if (useMode) spreadLabels(placed);
   for (const q of placed){
