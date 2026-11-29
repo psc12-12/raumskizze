@@ -139,6 +139,36 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--warn:#f0b54a;--warn-soft:#3a2c12}}
 :root[data-theme="dark"]{--warn:#f0b54a;--warn-soft:#3a2c12}
 .waste{display:flex;align-items:center;gap:10px;padding:8px 14px;text-align:left;color:var(--fg);font:inherit;cursor:pointer}
+/* Kompakte Leisten: oben Wetter + Müll, unten Solar + Staubsauger */
+.topbar{display:flex;align-items:stretch;overflow:hidden;border-radius:999px;max-width:calc(100% - 88px)}
+.topbar .tb{border:0;background:none;color:var(--fg);font:inherit;display:flex;align-items:center;gap:7px;padding:8px 13px;white-space:nowrap;min-width:0}
+.topbar .tb+.tb{border-left:1px solid var(--line)}
+.topbar .tb b{font-family:var(--f-display);font-size:17px;font-variant-numeric:tabular-nums}
+.topbar .tb .em{font-size:18px;line-height:1}
+.topbar .tb .chev{color:var(--muted);font-size:11px;transition:transform .2s}
+.topbar.open .tb .chev{transform:rotate(180deg)}
+.topbar #tbWaste{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.topbar #tbWaste span:last-child{overflow:hidden;text-overflow:ellipsis}
+.topbar #tbWaste.soon{background:var(--warn-soft);color:var(--warn)}
+#waste{display:none!important}
+.pv.pill{padding:4px 14px 4px 6px;border-radius:999px;gap:6px}
+.pv.pill svg{width:38px;height:31px}
+.pv.pill .pt b{font-size:16px}
+.pv.pill .pt small{display:none}
+.vac.pill{border-radius:999px}
+.vac.pill .vac-main{padding:8px 12px;font-size:13px}
+.vac.pill .vac-main small{display:none}
+.vac.pill .vac-more{padding:0 12px}
+/* Raumschilder (Übersicht) */
+.app.use .rlabel.rl.abadge{display:flex;flex-direction:row;align-items:center;gap:6px;background:var(--panel);color:var(--fg);border:1px solid var(--line);
+  border-radius:999px;padding:5px 10px 5px 12px;box-shadow:0 3px 10px rgba(0,0,0,.3);font-size:12px;white-space:nowrap}
+.app.use .rlabel.rl.abadge .ic{display:none}
+.abadge .an{font-family:var(--f-display);font-weight:700;font-size:13px}
+.abadge .ch{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:var(--bg);font-weight:600;font-variant-numeric:tabular-nums}
+.abadge .ch.cold{color:#2f7bd8}.abadge .ch.warm{color:#d9651c}
+.abadge .ch.heat{background:#e8452c;color:#fff}
+.abadge .ch.shut{background:#1f6fff;color:#fff}
+.abadge .ch.move{animation:rlpulse 1s ease-in-out infinite}
 .wx-card.wdrag{box-shadow:0 14px 34px rgba(0,0,0,.3);cursor:grabbing;z-index:2;outline:2px dashed var(--accent);outline-offset:2px}
 .waste .em{font-size:20px;line-height:1}
 .waste .wt{display:flex;flex-direction:column;line-height:1.25;min-width:0}
@@ -300,6 +330,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     <button id="btnEdit" class="gear" type="button" aria-label="Einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
     <div id="wx" class="wx" hidden>
+      <div class="wx-card topbar" id="topbar" hidden>
+        <button class="tb" id="tbWx" type="button" aria-label="Wetter aufklappen"><span class="em" id="tbWxEm" aria-hidden="true">🌡️</span><b id="tbWxT">–</b><span class="chev" aria-hidden="true">▾</span></button>
+        <button class="tb" id="tbWaste" type="button" hidden aria-label="Müllkalender öffnen"><span class="dot" id="tbWasteDot"></span><span id="tbWasteT">Müll</span></button>
+      </div>
       <div class="wx-card wx-now" id="wxNow"><span class="em" id="wxEm" aria-hidden="true">🌡️</span>
         <div class="t"><span class="lbl" id="wxSrc">Außen</span><b id="wxT">–</b></div><div class="c" id="wxC"></div></div>
       <div class="wx-card wx-fc" id="wxFc" hidden></div>
@@ -941,7 +975,7 @@ insp.addEventListener('click', e => {
     try { const b = JSON.parse(localStorage.getItem(KEY + '-backup')); if (b){ applyRemote(b); save(); toast('Vorheriger Stand wiederhergestellt und in Home Assistant gespeichert.'); } } catch(e){ toast('Keine Sicherung gefunden.'); }
     return;
   }
-  if (act === 'wg-reset'){ delete state.widgets; save(); layoutWidgets(); toast('Kacheln wieder oben links angeordnet.'); return; }
+  if (act === 'wg-reset'){ delete state.wpos; delete state.widgets; save(); layoutWidgets(); toast('Kacheln wieder oben links angeordnet.'); return; }
   if (sel?.kind === 'waste'){
     if (act === 'wm-prev' || act === 'wm-next'){ wasteMonth = new Date(wasteMonth.getFullYear(), wasteMonth.getMonth() + (act === 'wm-next' ? 1 : -1), 1); select({kind:'waste'}); loadWasteMonth(wasteMonth); }
     if (act === 'wm-today'){ wasteMonth = monthStart(new Date()); select({kind:'waste'}); }
@@ -1153,6 +1187,7 @@ function fitView(){
   ortho.zoom = Math.min((ortho.right - ortho.left) / (c - a), (ortho.top - ortho.bottom) / (d - b));
   ctlO.minZoom = ortho.zoom * 0.8; ortho.updateProjectionMatrix();
 }
+var fitDist = 10;
 function fitPersp(){
   let a, b, c, d;
   if (state.plan){ const p = state.plan, h = p.width / p.aspect; a = (p.x ?? 0) - p.width/2; c = a + p.width; b = (p.z ?? 0) - h/2; d = b + h; }
@@ -1160,8 +1195,12 @@ function fitPersp(){
   else { a=-5; b=-3; c=5; d=3; }
   const cx = (a+c)/2, cz = (b+d)/2, w = c-a, h = d-b;
   const vfov = persp.fov * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov/2) * persp.aspect);
-  const dist = 1.08 * Math.max((h/2) / Math.tan(vfov/2), (w/2) / Math.tan(hfov/2)) + 0.5;
-  ctlP.target.set(cx, 0, cz);
+  // Freier Bereich zwischen oberer Leiste und unteren Pillen
+  const H = stage.clientHeight || 1, top = useMode ? 64 : 0, bottom = useMode ? 64 : 0, free = Math.max(0.4, (H - top - bottom) / H);
+  const dist = 1.03 * Math.max((h/2) / Math.tan(vfov/2) / free, (w/2) / Math.tan(hfov/2)) + 0.3;
+  const wpp = 2 * dist * Math.tan(vfov/2) / H;
+  ctlP.target.set(cx, 0, cz - (top - bottom) / 2 * wpp);
+  fitDist = dist;
   persp.position.set(cx, dist * Math.cos(0.38), cz + dist * Math.sin(0.38));   // leicht gekippt, ca. 22°
   ctlP.maxDistance = Math.max(45, dist * 2.5);
   ctlP.update();
@@ -1397,8 +1436,9 @@ function renderWeather(force){
   if (outS){ t = numOr(outS.state); unit = outS.attributes.unit_of_measurement || unit; }
   else if (ws){ t = numOr(ws.attributes.temperature); unit = ws.attributes.temperature_unit || unit; }
   box.hidden = false;
-  if (!ws && !outS){ $('#wxNow').hidden = true; $('#wxFc').hidden = true; return; }
-  $('#wxNow').hidden = false;
+  if (!ws && !outS){ $('#wxNow').hidden = true; $('#wxFc').hidden = true; $('#tbWx').hidden = true; return; }
+  $('#tbWx').hidden = false;
+  $('#wxNow').hidden = !wxOpen;
   const src = outS ? (outS.attributes.friendly_name || 'Außenfühler') : 'Wetterdienst';
   const sig = JSON.stringify([t, src, ws?.state, ws?.attributes.humidity, wxForecast?.slice(0,5)]);
   if (!force && sig === wxLast && !$('#wxNowVal')) { box.hidden = false; return; }
@@ -1406,6 +1446,7 @@ function renderWeather(force){
   const [em, txt] = WX[ws?.state] || ['🌡️', ''];
   $('#wxEm').textContent = em;
   $('#wxT').textContent = fmtT(t, unit);
+  $('#tbWxEm').textContent = em; $('#tbWxT').textContent = fmtT(t, unit); $('#topbar').hidden = false;
   $('#wxSrc').textContent = outS ? 'Außen · Fühler' : 'Außen · Wetterdienst';
   const nv = $('#wxNowVal'), ns = $('#wxNowSrc');
   if (nv) nv.textContent = fmtT(t, unit);
@@ -1416,6 +1457,7 @@ function renderWeather(force){
   const fcBox = $('#wxFc');
   const list = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5);
   if (!list.length){ fcBox.hidden = true; return; }
+  wxHasFc = true;
   const today = new Date().toDateString();
   fcBox.innerHTML = list.map((f, i) => {
     const d = new Date(f.datetime);
@@ -1425,7 +1467,7 @@ function renderWeather(force){
       <span><span class="hi">${hi == null ? '–' : fmt(hi,0) + '°'}</span>${lo == null ? '' : ` <span class="lo">${fmt(lo,0)}°</span>`}</span>
       ${pp ? `<span class="pr">💧${fmt(pp,0)} %</span>` : ''}</div>`;
   }).join('');
-  fcBox.hidden = false;
+  fcBox.hidden = !wxOpen;
 }
 setInterval(() => renderWeather(false), 2000);
 
@@ -1626,11 +1668,12 @@ function relDay(d){
 }
 const dShort = d => d.toLocaleDateString('de-DE', {weekday:'short', day:'numeric', month:'numeric'}).replace(/\.,/, ',');
 function renderWaste(){
-  const box = $('#waste');
-  if (!wasteCalendars().length){ box.hidden = true; return; }
-  box.hidden = false;
+  const box = $('#waste'), tb = $('#tbWaste');
+  if (!wasteCalendars().length){ box.hidden = true; tb.hidden = true; return; }
+  box.hidden = false; tb.hidden = false; $('#topbar').hidden = false;
   const t = today0(), next = wasteEvents.find(e => e.date >= t);
-  if (!next){ $('#wasteT').textContent = wasteFetched ? 'Keine Abfuhr in Sicht' : 'Müllkalender'; $('#wasteS').textContent = ''; $('#wasteDots').innerHTML = ''; box.classList.remove('soon'); return; }
+  if (!next){ $('#wasteT').textContent = wasteFetched ? 'Keine Abfuhr in Sicht' : 'Müllkalender'; $('#wasteS').textContent = ''; $('#wasteDots').innerHTML = ''; box.classList.remove('soon');
+    $('#tbWasteT').textContent = '🗑️ ' + $('#wasteT').textContent; $('#tbWasteDot').style.display = 'none'; tb.classList.remove('soon'); return; }
   const same = wasteEvents.filter(e => +e.date === +next.date);
   const title = `${same.map(e => e.name).join(' + ')} · ${relDay(next.date)}`;
   if ($('#wasteT').textContent !== title) $('#wasteT').textContent = title;
@@ -1638,6 +1681,11 @@ function renderWaste(){
   $('#wasteDots').innerHTML = same.map(e => `<span class="dot" style="background:${e.color}"></span>`).join('');
   box.classList.toggle('soon', (next.date - t) / dayMs <= 1);
   box.setAttribute('aria-label', `Nächste Abfuhr: ${title}. Müllkalender öffnen`);
+  const short = `${same.map(e => e.name.replace(/müll$/i, '')).join(' + ')} ${relDay(next.date)}`;
+  if ($('#tbWasteT').textContent !== short) $('#tbWasteT').textContent = short;
+  const dot = $('#tbWasteDot'); dot.style.display = ''; dot.style.background = same[0].color;
+  tb.classList.toggle('soon', (next.date - t) / dayMs <= 1);
+  tb.setAttribute('aria-label', `Nächste Abfuhr: ${title}. Müllkalender öffnen`);
 }
 function wastePanelHtml(){
   const m = wasteMonth, k = dkey(m), t = today0();
@@ -1991,19 +2039,31 @@ setInterval(renderPv, 2000);
 setTimeout(renderPv, 1200);
 
 /* ---------- Kacheln oben: frei verschiebbar ---------- */
-const WIDGETS = ['wxNow', 'wxFc', 'pv', 'waste', 'vac'];
+const WIDGETS = ['topbar', 'wxNow', 'wxFc', 'pv', 'vac'];
+var wxOpen = false, wxHasFc = false;
 let wdrag = null;
 function layoutWidgets(){
   const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
   const width = Math.max(220, Math.min(420, W - 32 - 56));
-  let y = 12;
+  $('#pv').classList.add('pill'); $('#vac').classList.add('pill');
+  $('#topbar').classList.toggle('open', wxOpen);
+  let y = 12, bx = 16;
+  const tbH = $('#topbar').hidden ? 0 : $('#topbar').offsetHeight + 8;
   for (const id of WIDGETS){
     const el = $('#' + id); if (!el || el.hidden) continue;
-    el.style.width = width + 'px';
+    const pill = id === 'topbar' || id === 'pv' || id === 'vac';
+    el.style.width = pill ? 'auto' : width + 'px';
     if (wdrag?.el === el){ continue; }
-    const p = state.widgets?.[id];
-    let x = 16, yy = y;
-    if (p){ x = p.fx * W; yy = p.fy * H; } else y += el.offsetHeight + 8;
+    const p = state.wpos?.[id];
+    let x = 16, yy;
+    if (id === 'pv' || id === 'vac'){
+      // unten nebeneinander, bei Platzmangel übereinander
+      if (bx > 16 && bx + el.offsetWidth > W - 16){ bx = 16; }
+      x = bx; yy = H - el.offsetHeight - 14 - (bx === 16 && id === 'vac' && $('#pv').offsetParent ? $('#pv').offsetHeight + 8 : 0);
+      if (!p) bx += el.offsetWidth + 8;
+    } else if (id === 'topbar'){ yy = 12; }
+    else { yy = y + tbH; if (!p) y += el.offsetHeight + 8; }
+    if (p){ x = p.fx * W; yy = p.fy * H; }
     x = Math.min(Math.max(0, x), Math.max(0, W - el.offsetWidth)); yy = Math.min(Math.max(0, yy), Math.max(0, H - el.offsetHeight));
     el._x = x; el._y = yy;
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(yy)}px)`;
@@ -2033,7 +2093,7 @@ function endWidgetDrag(e){
   const d = wdrag; wdrag = null;
   if (!d.moved) return;
   d.el.classList.remove('wdrag');
-  state.widgets = {...(state.widgets || {}), [d.id]: {fx:d.el._x / stage.clientWidth, fy:d.el._y / stage.clientHeight}};
+  state.wpos = {...(state.wpos || {}), [d.id]: {fx:d.el._x / stage.clientWidth, fy:d.el._y / stage.clientHeight}};
   save();
   // Der Klick nach dem Ziehen soll nichts auslösen
   const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
@@ -2116,6 +2176,8 @@ function updateSyncInfo(){ const el = $('#syncInfo'); if (el) el.textContent = s
 document.addEventListener('visibilitychange', () => { if (!document.hidden && syncChecked && !wdrag && !drag) pullSync(); });
 setInterval(() => { if (syncChecked && !wdrag && !drag && !document.hidden) pullSync(); }, 120e3);
 
+$('#tbWx').onclick = () => { wxOpen = !wxOpen; renderWeather(true); layoutWidgets(); };
+$('#tbWaste').onclick = () => $('#waste').onclick();
 $('#waste').onclick = () => { if (sel?.kind === 'waste') return select(null); wasteMonth = monthStart(new Date()); refreshWaste(false); select({kind:'waste'}); };
 setInterval(() => refreshWaste(false), 60e3);
 setTimeout(() => refreshWaste(true), 1500);
@@ -2139,15 +2201,43 @@ function spreadLabels(list){
     if (!moved) break;
   }
 }
+// Bereich (Raum) eines Geräts aus Home Assistant
+function itemArea(it){
+  if (!HASS || !it.entity) return null;
+  const e = HASS.entities?.[it.entity]; if (!e) return null;
+  const aid = e.area_id || (e.device_id && HASS.devices?.[e.device_id]?.area_id);
+  return aid ? {id:aid, name:HASS.areas?.[aid]?.name || aid} : null;
+}
+function zoomLevel(){ return mode === '3d' ? fitDist / Math.max(0.01, persp.position.distanceTo(ctlP.target)) : 1; }
+let zoomAnim = null;
+function zoomTo(x, z, factor){
+  const t0 = ctlP.target.clone(), p0 = persp.position.clone();
+  const off = p0.clone().sub(t0).setLength(fitDist / factor);
+  const t1 = new THREE.Vector3(x, 0, z), p1 = t1.clone().add(off);
+  const start = performance.now();
+  cancelAnimationFrame(zoomAnim);
+  const step = now => {
+    const k = Math.min(1, (now - start) / 550), e = 1 - Math.pow(1 - k, 3);
+    ctlP.target.lerpVectors(t0, t1, e); persp.position.lerpVectors(p0, p1, e); invalidate();
+    if (k < 1) zoomAnim = requestAnimationFrame(step);
+  };
+  zoomAnim = requestAnimationFrame(step);
+}
+const LOD_DETAIL = 1.6;   // ab diesem Zoom erscheinen die einzelnen Geräte
 function updateRollos(){
   HASS = readHass();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set(), placed = [];
+  const overview = useMode && mode === '3d' && zoomLevel() < LOD_DETAIL, groups = new Map();
   for (const g of itemsG.children){
     const it = findItem(g.userData.id); if (!it || !(it.type === 'rollo' || it.type === 'bild' || it.type === 'heizung' || it.type === 'sauger' || it.type === 'calpt')) continue;
     seen.add(it.id);
     const isHeat = it.type === 'heizung', isVac = it.type === 'sauger';
     const pos = isHeat || isVac ? 0 : rolloPos(it);
     if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; invalidate(); }
+    if (overview && !isVac && it.type !== 'calpt'){
+      const ar = itemArea(it);
+      if (ar){ seen.delete(it.id); const gr = groups.get(ar.id) || {name:ar.name, items:[]}; gr.items.push(it); groups.set(ar.id, gr); continue; }
+    }
     let el = rolloLabels.get(it.id);
     if (!el){ el = document.createElement('button'); el.type = 'button'; el.className = 'rlabel rl'; const id = it.id;
       el.innerHTML = isVac
@@ -2264,6 +2354,30 @@ function updateRollos(){
       tmpV.set(pt[0], 0.1, pt[1]).project(cam());
       placed.push({el:re, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
     }
+  }
+  // Raumschilder in der Übersicht
+  for (const [aid, gr] of groups){
+    const key = 'area:' + aid; seen.add(key);
+    let el = rolloLabels.get(key);
+    const cx = gr.items.reduce((a, i) => a + i.x, 0) / gr.items.length, cz = gr.items.reduce((a, i) => a + i.z, 0) / gr.items.length;
+    if (!el){ el = document.createElement('button'); el.type = 'button'; el.className = 'rlabel rl abadge';
+      el.addEventListener('click', () => { const g2 = el._c; if (g2) zoomTo(g2[0], g2[1], 2.4); });
+      labelsEl.appendChild(el); rolloLabels.set(key, el); }
+    el._c = [cx, cz];
+    const heats = gr.items.filter(i => i.type === 'heizung').map(heatInfo).filter(Boolean);
+    const temps = heats.map(x => x.cur).filter(v => v != null);
+    const heating = heats.some(x => x.action === 'heating');
+    const rol = gr.items.filter(i => i.type === 'rollo' || i.type === 'bild').filter(i => coverObj(i));
+    const open = rol.filter(i => rolloPos(i) > 0).length, moving = rol.some(i => ['opening','closing'].includes(coverObj(i).state));
+    let html = `<span class="an">${esc(gr.name)}</span>`, aria = gr.name;
+    if (temps.length){ const t = temps.reduce((a, b) => a + b, 0) / temps.length;
+      html += `<span class="ch ${heating ? 'heat' : t < 19 ? 'cold' : t > 24 ? 'warm' : ''}">${heating ? '🔥 ' : ''}${fmt(t, 1)}°</span>`; aria += `, ${fmt(t,1)} Grad${heating ? ', heizt' : ''}`; }
+    if (rol.length){ html += `<span class="ch${open === 0 ? ' shut' : ''}${moving ? ' move' : ''}">▤ ${open === rol.length ? 'offen' : open === 0 ? 'zu' : `${open}/${rol.length} offen`}</span>`;
+      aria += `, Rollos ${open} von ${rol.length} offen`; }
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.setAttribute('aria-label', aria + '. Antippen zum Hineinzoomen');
+    tmpV.set(cx, 0.1, cz).project(cam());
+    placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
   }
   if (useMode) spreadLabels(placed);
   for (const q of placed){
