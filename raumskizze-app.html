@@ -121,6 +121,21 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .wx-fc .hi{font-weight:600}
 .wx-fc .lo{color:var(--muted)}
 .wx-fc .pr{font-size:10px;color:#2f7bd8}
+:root{--ok:#1f8a4c;--ok-soft:#e2f4e9}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ok:#4cc27e;--ok-soft:#163a27}}
+:root[data-theme="dark"]{--ok:#4cc27e;--ok-soft:#163a27}
+.vac{display:flex;align-items:stretch;overflow:hidden}
+.vac button{border:0;background:none;color:var(--fg)}
+.vac-main{flex:1 1 auto;display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:9px 14px;font-weight:600;font-size:14px;min-width:0;text-align:left;white-space:nowrap}
+.vac-main small{margin-left:auto}
+.vac-main .em{font-size:18px;line-height:1}
+.vac-main small{font-weight:500;color:var(--muted);font-size:11px;white-space:nowrap}
+.vac-more{border-left:1px solid var(--line)!important;padding:0 14px;font-size:20px;line-height:1;font-weight:700}
+.vac.on{background:var(--ok-soft);border-color:var(--ok)}
+.vac.on .vac-main{color:var(--ok)}
+.vac.on .vac-main .em{animation:rlpulse 1.2s ease-in-out infinite}
+.vac.err{border-color:var(--danger)}
+.vac.err .vac-main{color:var(--danger)}
 .app.use .bar,.app.use .catalog,.app.use .hint,.app.use .rlabel:not(.rl){display:none!important}
 .app.use #insp{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .rlabel.rl{pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -175,6 +190,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <div class="wx-card wx-now" id="wxNow"><span class="em" id="wxEm" aria-hidden="true">🌡️</span>
         <div class="t"><span class="lbl" id="wxSrc">Außen</span><b id="wxT">–</b></div><div class="c" id="wxC"></div></div>
       <div class="wx-card wx-fc" id="wxFc" hidden></div>
+      <div class="wx-card vac" id="vac" hidden>
+        <button id="vacMain" class="vac-main" type="button"><span class="em" aria-hidden="true">🧹</span><span id="vacLbl">Staubsauger starten</span><small id="vacSub"></small></button>
+        <button id="vacMore" class="vac-more" type="button" aria-label="Alle Staubsauger-Optionen">⋯</button>
+      </div>
     </div>
     <div id="empty" class="empty" hidden><p>Noch kein Bild hinterlegt. Tippe oben rechts auf das Zahnrad und lade unter „Grundriss-Bild“ dein Bild hoch.</p></div>
     <canvas id="c" tabindex="0" aria-label="3D-Ansicht des Raumplans"></canvas>
@@ -714,6 +733,8 @@ function renderInspector(){
       <div class="field"><label class="lbl" for="roomName">Name</label><input id="roomName" type="text" value="${esc(r.name)}"></div>
       <div class="field"><span class="lbl">Bodenbelag</span>${swatches(FLOORS, r.color, 'floor')}</div>
       <div class="row"><button class="btn warn" data-act="delroom">Raum löschen</button></div>`;
+  } else if (sel.kind === 'vacuum'){
+    html = vacPanelHtml();
   } else if (sel.kind === 'weather'){
     const wl = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('weather.')) : [];
     const tl = HASS ? Object.values(HASS.states).filter(isTempSensor).sort((a,b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
@@ -741,6 +762,12 @@ insp.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'close') return select(null);
+  if (sel?.kind === 'vacuum'){
+    const m = {'vc-start':['start','Staubsauger startet.'], 'vc-pause':['pause','Staubsauger pausiert.'], 'vc-stop':['stop','Staubsauger stoppt.'],
+               'vc-home':['return_to_base','Staubsauger fährt zur Station.'], 'vc-spot':['clean_spot','Spot-Reinigung startet.'], 'vc-locate':['locate','Staubsauger meldet sich.']}[act];
+    if (m){ vacCmd(m[0]); toast(m[1]); }
+    return;
+  }
   if (sel?.kind === 'item'){
     const it = findItem(sel.id);
     if (act === 'rot'){ it.rot = (it.rot - Math.PI/2) % (Math.PI*2); rebuildItem(it); }
@@ -776,6 +803,8 @@ insp.addEventListener('input', e => {
 
 let rolloSliding = false;
 insp.addEventListener('change', e => {
+  if (e.target.id === 'vacFan'){ vacCmd('set_fan_speed', {fan_speed:e.target.value}); toast(`Saugstärke: ${e.target.value}`); return; }
+  if (e.target.id === 'vacEnt'){ state.vacuum = e.target.value; save(); renderVac(); select({kind:'vacuum'}); return; }
   if (e.target.id === 'wxEnt' || e.target.id === 'wxOut'){
     state.weather = {...(state.weather || {}), [e.target.id === 'wxEnt' ? 'entity' : 'outdoor']: e.target.value || undefined};
     save(); renderWeather(true);
@@ -1148,7 +1177,9 @@ function renderWeather(force){
   let t = null, unit = '°C';
   if (outS){ t = numOr(outS.state); unit = outS.attributes.unit_of_measurement || unit; }
   else if (ws){ t = numOr(ws.attributes.temperature); unit = ws.attributes.temperature_unit || unit; }
-  if (!ws && !outS){ box.hidden = true; return; }
+  box.hidden = false;
+  if (!ws && !outS){ $('#wxNow').hidden = true; $('#wxFc').hidden = true; return; }
+  $('#wxNow').hidden = false;
   const src = outS ? (outS.attributes.friendly_name || 'Außenfühler') : 'Wetterdienst';
   const sig = JSON.stringify([t, src, ws?.state, ws?.attributes.humidity, wxForecast?.slice(0,5)]);
   if (!force && sig === wxLast && !$('#wxNowVal')) { box.hidden = false; return; }
@@ -1178,6 +1209,70 @@ function renderWeather(force){
   fcBox.hidden = false;
 }
 setInterval(() => renderWeather(false), 2000);
+
+/* ---------- Staubsauger (vacuum.*) ---------- */
+const VAC_ST = {cleaning:'saugt', docked:'in der Station', idle:'bereit', paused:'pausiert', returning:'fährt zur Station', error:'Fehler', unavailable:'nicht erreichbar', unknown:'unbekannt'};
+const VF = {PAUSE:4, STOP:8, RETURN_HOME:16, FAN_SPEED:32, LOCATE:512, CLEAN_SPOT:1024, START:8192};
+function vacList(){ return HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('vacuum.')) : []; }
+function vacState(){
+  if (!HASS) return null;
+  const id = (state.vacuum && HASS.states[state.vacuum]) ? state.vacuum : vacList()[0]?.entity_id;
+  return id ? HASS.states[id] : null;
+}
+function vacBattery(v){
+  const b = numOr(v.attributes.battery_level); if (b != null) return b;
+  const o = v.entity_id.split('.')[1];
+  for (const k of [`sensor.${o}_battery`, `sensor.${o}_batterie`, `sensor.${o}_battery_level`, `sensor.${o}_akku`]){
+    const x = HASS.states[k]; if (x && numOr(x.state) != null) return +x.state;
+  }
+  return null;
+}
+function vacStatus(v){
+  const bat = vacBattery(v);
+  return [VAC_ST[v.state] || v.state, v.attributes.status && v.attributes.status !== VAC_ST[v.state] ? v.attributes.status : null, bat != null ? `Akku ${fmt(bat,0)} %` : null].filter(Boolean).join(' · ');
+}
+function vacCmd(svc, data={}){
+  const v = vacState(); if (!v) return;
+  try {
+    const r = HASS.callService('vacuum', svc, {entity_id:v.entity_id, ...data});
+    if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen')));
+  } catch(e){ toast('Home Assistant: Befehl fehlgeschlagen'); }
+}
+function vacHas(v, f){ const sf = v.attributes.supported_features; return sf == null || (sf & f) !== 0; }
+function vacPanelHtml(){
+  const v = vacState(); if (!v) return '<p class="note">Kein Staubsauger in Home Assistant gefunden.</p>';
+  const list = vacList(), a = v.attributes;
+  const btn = (act, txt, f) => !f || vacHas(v, f) ? `<button class="btn" data-act="${act}">${txt}</button>` : '';
+  let h = `<div class="ih"><h2>${esc(a.friendly_name || v.entity_id)}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+    <small id="vacStat" class="note">${esc(vacStatus(v))}</small>
+    <div class="row">${btn('vc-start','▶ Starten',VF.START)}${btn('vc-pause','⏸ Pause',VF.PAUSE)}${btn('vc-stop','■ Stopp',VF.STOP)}</div>
+    <div class="row">${btn('vc-home','⌂ Zur Station',VF.RETURN_HOME)}${btn('vc-spot','◎ Spot-Reinigung',VF.CLEAN_SPOT)}${btn('vc-locate','🔔 Finden',VF.LOCATE)}</div>`;
+  if (Array.isArray(a.fan_speed_list) && a.fan_speed_list.length && vacHas(v, VF.FAN_SPEED))
+    h += `<div class="field"><label class="lbl" for="vacFan">Saugstärke</label><select id="vacFan">${a.fan_speed_list.map(f => `<option${f===a.fan_speed?' selected':''}>${esc(f)}</option>`).join('')}</select></div>`;
+  if (list.length > 1)
+    h += `<div class="field"><label class="lbl" for="vacEnt">Gerät</label><select id="vacEnt">${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id===v.entity_id?' selected':''}>${esc(x.attributes.friendly_name || x.entity_id)}</option>`).join('')}</select></div>`;
+  return h;
+}
+function renderVac(){
+  const box = $('#vac'), v = vacState();
+  if (!v){ box.hidden = true; return; }
+  box.hidden = false;
+  const cleaning = v.state === 'cleaning';
+  const lbl = cleaning ? 'Staubsauger pausieren' : v.state === 'paused' ? 'Weiter saugen' : 'Staubsauger starten';
+  const bat = vacBattery(v);
+  const sub = [cleaning ? 'saugt' : v.state === 'returning' ? 'fährt heim' : v.state === 'error' ? 'Fehler' : '', bat != null ? `${fmt(bat,0)} %` : ''].filter(Boolean).join(' · ');
+  if ($('#vacLbl').textContent !== lbl) $('#vacLbl').textContent = lbl;
+  if ($('#vacSub').textContent !== sub) $('#vacSub').textContent = sub;
+  box.classList.toggle('on', cleaning); box.classList.toggle('err', v.state === 'error');
+  const st = $('#vacStat'); if (st){ const t = vacStatus(v); if (st.textContent !== t) st.textContent = t; }
+}
+$('#vacMain').onclick = () => {
+  const v = vacState(); if (!v) return;
+  if (v.state === 'cleaning'){ vacCmd('pause'); toast('Staubsauger wird pausiert.'); }
+  else { vacCmd('start'); toast(v.state === 'paused' ? 'Staubsauger saugt weiter.' : 'Staubsauger startet.'); }
+};
+$('#vacMore').onclick = () => select(sel?.kind === 'vacuum' ? null : {kind:'vacuum'});
+setInterval(renderVac, 1000);
 
 // Überlappende Symbole auseinanderschieben (nur Bildschirmposition, der Lichtschein bleibt am echten Ort)
 function spreadLabels(list){
