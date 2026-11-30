@@ -186,9 +186,15 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .camt .rz{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;
   background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.85) 58%,transparent 58%,transparent 70%,rgba(255,255,255,.85) 70%,rgba(255,255,255,.85) 78%,transparent 78%)}
 .camt .cmsg{position:absolute;inset:0;display:grid;place-items:center;color:#cfd8dc;font-size:12px;text-align:center;padding:8px;pointer-events:none}
-#insp.cam{max-height:88%}
-.cam-live{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;max-width:100%}
-.cam-live video,.cam-live img{width:100%;height:100%;object-fit:contain;display:block}
+#insp.cam{max-height:none;top:calc(8px + env(safe-area-inset-top,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));width:min(760px, calc(100% - 32px));padding:10px}
+@media (max-width:560px){ #insp.cam{left:6px;right:6px;width:auto} }
+.cam-live{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;width:100%;max-height:68vh;flex:none;touch-action:none}
+.cam-live video,.cam-live img{width:100%;height:100%;object-fit:contain;display:block;transform-origin:0 0;will-change:transform}
+.cam-live.max{position:fixed;inset:0;z-index:60;border-radius:0;aspect-ratio:auto!important;max-height:none;width:auto;height:auto}
+.cam-x{display:none;position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:2;width:44px;height:44px;border-radius:50%;
+  border:0;background:rgba(0,0,0,.55);color:#fff;font-size:24px;line-height:1}
+.cam-live.max .cam-x{display:block}
+.cam-zoom{position:absolute;right:8px;bottom:8px;font-size:11px;color:#fff;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px;pointer-events:none}
 .cam-st{position:absolute;left:8px;top:8px;font-size:11px;color:#fff;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px}
 .btn.talk.on{background:#d63b2f;border-color:#d63b2f;color:#fff;animation:rlpulse 1.4s ease-in-out infinite}
 .btn.snd.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
@@ -2390,7 +2396,9 @@ function camPanelHtml(slot){
   if (!ent) return `<div class="ih"><h2>Kamera wählen</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
     ${list.length ? `<p class="note">Für dieses Feld wurde keine weitere Kamera automatisch gefunden. Wähle hier eine aus. Du kannst auch dieselbe Kamera wie im anderen Feld nehmen, zum Beispiel den SD-Stream.</p>${pick}` : '<p class="note">Keine Kamera in Home Assistant gefunden.</p>'}`;
   return `<div class="ih"><h2>${esc(camName(ent))}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
-    <div class="cam-live"><video id="camVid" playsinline autoplay></video><img id="camImg" alt="" hidden><span class="cam-st" id="camSt">Verbinde …</span></div>
+    <div class="cam-live" id="camLive"><video id="camVid" playsinline autoplay></video><img id="camImg" alt="" hidden><span class="cam-st" id="camSt">Verbinde …</span>
+      <span class="cam-zoom" id="camZoom" hidden></span><button class="cam-x" type="button" data-act="cam-full" aria-label="Vollbild schließen">×</button></div>
+    <p class="note">Zwei Finger: zoomen · ein Finger: Ausschnitt verschieben · doppelt tippen: Zoom an/aus</p>
     <div class="row"><button class="btn snd on" data-act="cam-snd" id="camSnd" aria-pressed="true">🔊 Ton an</button>
       <button class="btn talk" data-act="cam-talk" id="camTalk" aria-pressed="false">🎤 Sprechen</button>
       <button class="btn" data-act="cam-full">⛶ Vollbild</button></div>
@@ -2415,7 +2423,7 @@ function camAction(act, b){
   }
   if (act === 'cam-snd'){ const v = $('#camVid'); v.muted = !v.muted; if (!v.muted) v.play().catch(() => {}); setSndBtn(); }
   if (act === 'cam-talk'){ setTalk(!camTalkOn); }
-  if (act === 'cam-full'){ const v = $('#camImg').hidden ? $('#camVid') : $('#camImg'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); }
+  if (act === 'cam-full'){ const l = $('#camLive'); l.classList.toggle('max'); camZoomReset(); }
 }
 insp.addEventListener('change', e => {
   if (sel?.kind !== 'camera') return;
@@ -2430,6 +2438,53 @@ setInterval(() => {
   if (document.activeElement && $('#camCtl').contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
   const h = camCtlHtml(camFor(sel.slot)); if ($('#camCtl').innerHTML !== h) $('#camCtl').innerHTML = h;
 }, 3000);
+
+/* Echtes Seitenverhältnis übernehmen und digital zoomen */
+let camZ = {s:1, x:0, y:0};
+function camMedia(){ const img = $('#camImg'); return img && !img.hidden ? img : $('#camVid'); }
+function camApplyZoom(){
+  const m = camMedia(), l = $('#camLive'); if (!m || !l) return;
+  const w = l.clientWidth, h = l.clientHeight;
+  camZ.s = Math.min(6, Math.max(1, camZ.s));
+  camZ.x = Math.min(0, Math.max(w - w * camZ.s, camZ.x)); camZ.y = Math.min(0, Math.max(h - h * camZ.s, camZ.y));
+  m.style.transform = camZ.s > 1.001 ? `translate(${camZ.x}px, ${camZ.y}px) scale(${camZ.s})` : '';
+  const zl = $('#camZoom'); if (zl){ zl.hidden = camZ.s <= 1.001; zl.textContent = `${fmt(camZ.s, 1)}×`; }
+}
+function camZoomReset(){ camZ = {s:1, x:0, y:0}; camApplyZoom(); }
+function camAspect(){
+  const m = camMedia(), l = $('#camLive'); if (!m || !l) return;
+  const w = m.videoWidth || m.naturalWidth, h = m.videoHeight || m.naturalHeight;
+  if (w && h) l.style.aspectRatio = `${w} / ${h}`;
+}
+function camBindZoom(){
+  const l = $('#camLive'); if (!l || l._zoomBound) return; l._zoomBound = true;
+  $('#camVid').addEventListener('loadedmetadata', camAspect); $('#camVid').addEventListener('resize', camAspect);
+  $('#camImg').addEventListener('load', camAspect);
+  const pts = new Map(); let pinch = null, lastTap = 0;
+  const local = e => { const r = l.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  l.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    l.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e));
+    if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {d:Math.hypot(a[0]-b[0], a[1]-b[1]), s:camZ.s, x:camZ.x, y:camZ.y, mx:(a[0]+b[0])/2, my:(a[1]+b[1])/2}; }
+    if (pts.size === 1){
+      const now = Date.now(), [px, py] = local(e);
+      if (now - lastTap < 300){ if (camZ.s > 1.001) camZoomReset(); else { const s = 2.5; camZ = {s, x:px - px * s, y:py - py * s}; camApplyZoom(); } lastTap = 0; }
+      else lastTap = now;
+    }
+  });
+  l.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId), cur = local(e); pts.set(e.pointerId, cur);
+    if (pts.size >= 2 && pinch){
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]);
+      const s = Math.min(6, Math.max(1, pinch.s * d / pinch.d)), k = s / pinch.s;
+      camZ = {s, x:pinch.mx - (pinch.mx - pinch.x) * k, y:pinch.my - (pinch.my - pinch.y) * k}; camApplyZoom();
+    } else if (pts.size === 1 && camZ.s > 1.001){ camZ.x += cur[0] - prev[0]; camZ.y += cur[1] - prev[1]; camApplyZoom(); }
+  });
+  const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  l.addEventListener('pointerup', end); l.addEventListener('pointercancel', end);
+  l.addEventListener('wheel', e => { e.preventDefault(); const [px, py] = local(e), s0 = camZ.s, s = Math.min(6, Math.max(1, s0 * (e.deltaY < 0 ? 1.15 : 1/1.15))), k = s / s0; camZ = {s, x:px - (px - camZ.x) * k, y:py - (py - camZ.y) * k}; camApplyZoom(); }, {passive:false});
+}
 
 /* Livebild per WebRTC (mit Ton), Mikrofon zum Sprechen; Ersatz: MJPEG ohne Ton */
 let camPc = null, camUnsub = null, camMic = null, camSession = null, camEnt = null, camTalkOn = false, camTimer = null;
@@ -2464,7 +2519,7 @@ function camFallback(ent, why){
   talkInfo(`Ton und Sprechen sind über diesen Weg nicht möglich (${why}).`);
 }
 async function startLive(ent){
-  stopLive(); camEnt = ent;
+  stopLive(); camEnt = ent; camZ = {s:1, x:0, y:0}; camBindZoom();
   const v = $('#camVid'), stEl = $('#camSt'); if (!v) return;
   const conn = HASS?.connection;
   if (!conn?.subscribeMessage) return camFallback(ent, 'keine Verbindung');
