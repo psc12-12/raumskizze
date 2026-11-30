@@ -108,6 +108,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   width:28px;height:28px;border-radius:50%;border:2px solid var(--panel);padding:0;background:#9aa6ab;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .app:not(.use) .lamp{display:none}
 .lamp.ok{background:radial-gradient(circle at 35% 30%,#b7ffcf,#1fb85a 55%,#0e7a37);box-shadow:0 0 0 2px rgba(31,184,90,.25),0 0 14px 3px rgba(31,184,90,.65)}
+.lamp.warn{background:radial-gradient(circle at 35% 30%,#fff1b8,#e8a815 55%,#a06c00);box-shadow:0 0 0 2px rgba(232,168,21,.3),0 0 12px 3px rgba(232,168,21,.6)}
 .lamp.err{background:radial-gradient(circle at 35% 30%,#ffc2b8,#e23b2a 55%,#9c1d12);box-shadow:0 0 0 2px rgba(226,59,42,.3),0 0 16px 4px rgba(226,59,42,.75);animation:lampblink 1.2s ease-in-out infinite}
 @keyframes lampblink{50%{box-shadow:0 0 0 2px rgba(226,59,42,.15),0 0 4px 1px rgba(226,59,42,.35);filter:brightness(.75)}}
 @media (prefers-reduced-motion: reduce){.lamp.err{animation:none}}
@@ -255,6 +256,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .en-flow b{font-family:var(--f-display);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .en-flow small{font-size:11px;color:var(--muted)}
 .en-flow .src{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en-flow .age{font-size:10.5px;color:var(--muted)}
+.en-flow .age.stale{color:var(--warn);font-weight:600}
 .en-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .en-list li{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--line)}
 .en-list li span:first-child{min-width:0;overflow-wrap:anywhere}
@@ -1968,9 +1971,21 @@ function energyPanelHtml(){
     <div class="face back" id="enBack">${enChart?.settings ? sourcesHtml() : enChart ? chartShellHtml() : ''}</div>
   </div>`;
 }
+// Wann hat ein Sensor zuletzt einen Wert gemeldet? (last_reported zählt auch unveränderte Werte)
+const STALE_MIN = 15;
+function lastSeen(st){ return Date.parse(st?.last_reported || st?.last_updated || st?.last_changed || '') || null; }
+function agoText(t){ const min = Math.round((Date.now() - t) / 60000); return min < 1 ? 'gerade eben' : min < 60 ? `vor ${min} min` : min < 48 * 60 ? `vor ${Math.round(min / 60)} h` : `vor ${Math.round(min / 1440)} Tagen`; }
+function ageInfo(ids){
+  const ts = ids.map(id => lastSeen(HASS?.states[id])).filter(Boolean); if (!ts.length) return null;
+  const t = Math.min(...ts);
+  return {text:agoText(t), stale:(Date.now() - t) / 60000 > STALE_MIN};
+}
 function updateEnergyPanel(d){
   const flow = $('#enFlow'), all = $('#enAll'); if (!flow || !all) return;
-  const box = (label, val, sub, src) => `<div${src ? ` data-act="en-chart" data-ids="${esc(src.split(' + ').join(','))}" data-title="${esc(label.replace(/^\S+ /, ''))}"` : ''}><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}${src ? `<span class="src" title="${esc(src)}">${esc(src)}</span>` : ''}</div>`;
+  const box = (label, val, sub, src) => {
+    const ag = src ? ageInfo(src.split(' + ')) : null;
+    return `<div${src ? ` data-act="en-chart" data-ids="${esc(src.split(' + ').join(','))}" data-title="${esc(label.replace(/^\S+ /, ''))}"` : ''}><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}${ag ? `<span class="age${ag.stale ? ' stale' : ''}">${ag.stale ? '⚠ keine neuen Werte ' + esc(ag.text.replace(/^vor /, 'seit ')) : 'aktualisiert ' + esc(ag.text)}</span>` : ''}${src ? `<span class="src" title="${esc(src)}">${esc(src)}</span>` : ''}</div>`;
+  };
   const g = d.grid && toW(d.grid.st) != null ? toW(d.grid.st) * d.gridSign : null, b = d.bat && toW(d.bat.st) != null ? toW(d.bat.st) * d.batSign : null;
   const fh = [
     box('☀️ Photovoltaik', fmtW(d.pv), d.today ? `heute ${fmtState(d.today.st)}` : '', d.pvSrc.map(e => e.id).join(' + ')),
@@ -2226,20 +2241,23 @@ function checkHealth(){
       if (!st) probs.push({title:`${name}: nicht gefunden`, detail:`${roles.join(', ')} · ${id} existiert in Home Assistant nicht mehr. Wurde das Gerät umbenannt oder entfernt?`});
       else if (st.state === 'unavailable') probs.push({title:`${name}: nicht erreichbar`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
       else if (st.state === 'unknown' && !id.startsWith('calendar.')) probs.push({warn:true, title:`${name}: kein Wert`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
+      else if (roles.some(r => /Solar|Außentemperatur/.test(r)) && lastSeen(st) && (Date.now() - lastSeen(st)) / 60000 > (roles.some(r => /Ertrag/.test(r)) ? 180 : roles.some(r => /Außen/.test(r)) ? 120 : STALE_MIN))
+        probs.push({warn:true, title:`${name}: keine neuen Werte`, detail:[roles.join(', '), id, 'zuletzt ' + agoText(lastSeen(st))].join(' · ')});
     }
   }
   if (/Fehler|nicht erreichbar/.test(syncStatus)) probs.push({warn:true, title:'Speichern in Home Assistant', detail:syncStatus});
   health = {ok:!probs.some(p => !p.warn), problems:probs, total, checked:new Date()};
   const l = $('#lamp');
-  l.classList.toggle('ok', health.ok); l.classList.toggle('err', !health.ok);
-  const n = probs.filter(p => !p.warn).length;
-  l.setAttribute('aria-label', health.ok ? `Alles verbunden (${total} Sensoren)${probs.length ? `, ${probs.length} Hinweise` : ''}` : `${n} Verbindungsfehler. Antippen für Details`);
+  const n = probs.filter(p => !p.warn).length, w = probs.length - n;
+  l.classList.toggle('ok', health.ok && !w); l.classList.toggle('warn', health.ok && w > 0); l.classList.toggle('err', !health.ok);
+  l.setAttribute('aria-label', !health.ok ? `${n} Verbindungsfehler. Antippen für Details` : w ? `Verbunden, ${w} ${w === 1 ? 'Hinweis' : 'Hinweise'}. Antippen für Details` : `Alles verbunden (${total} Sensoren)`);
   l.title = l.getAttribute('aria-label');
   if (sel?.kind === 'health' && $('#hlBody')){ const h = healthBody(); if ($('#hlBody').innerHTML !== h) $('#hlBody').innerHTML = h; }
 }
 function healthBody(){
   const h = health, errs = h.problems.filter(p => !p.warn), warns = h.problems.filter(p => p.warn);
-  let out = h.ok ? `<p class="note">🟢 Alles verbunden: Home Assistant und ${h.total} Sensoren und Geräte, die der Raumplaner nutzt, sind erreichbar.</p>`
+  let out = h.ok && !warns.length ? `<p class="note">🟢 Alles verbunden: Home Assistant und ${h.total} Sensoren und Geräte, die der Raumplaner nutzt, sind erreichbar.</p>`
+    : h.ok ? `<p class="note">🟡 Alles erreichbar, aber ${warns.length === 1 ? 'ein Hinweis' : warns.length + ' Hinweise'}:</p>`
                  : `<p class="note">🔴 ${errs.length} ${errs.length === 1 ? 'Problem' : 'Probleme'} von ${h.total} geprüften Sensoren und Geräten:</p>`;
   if (h.problems.length) out += `<ul class="hl-list">${[...errs, ...warns].map(p => `<li class="${p.warn ? 'warn' : ''}"><span class="d"></span><span><b>${esc(p.title)}</b><small>${esc(p.detail)}</small></span></li>`).join('')}</ul>`;
   out += `<p class="note">Zuletzt geprüft: ${h.checked ? h.checked.toLocaleTimeString('de-DE') : '–'} · automatisch alle 5 Sekunden</p>`;
