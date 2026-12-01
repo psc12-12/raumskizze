@@ -2284,7 +2284,14 @@ const SUB_RE = /(_sd|_sub|_substream|_sub_stream|_low|_minor|_ext|_mjpeg|_snapsh
 function camList(){
   const all = camListAll(), set = new Set(all);
   const mainOf = k => [k.replace(SUB_RE, '_hd'), k.replace(SUB_RE, ''), k.replace(SUB_RE, '_main'), k.replace(SUB_RE, '_mainstream'), k.replace(SUB_RE, '_main_stream')];
-  return all.filter(k => !(SUB_RE.test(k) && mainOf(k).some(m => m !== k && set.has(m))));
+  return all.filter(k => !(SUB_RE.test(k) && mainOf(k).some(m => m !== k && set.has(m))))
+            .filter(k => !(/_direct$/i.test(k) && set.has(k.replace(/_direct$/i, ''))))
+            .filter(k => !(/_sd_stream(_direct)?$/i.test(k) && (set.has(k.replace(/_sd_stream(_direct)?$/i, '_hd_stream')) || set.has(k.replace(/_sd_stream(_direct)?$/i, '_hd_stream_direct')))));
+}
+// Zu einem Kamera-Eintrag ohne WebRTC (z. B. Tapo "Direct") den normalen Stream derselben Kamera finden
+function camSiblings(ent){
+  const c = [ent.replace(/_direct$/i, ''), ent.replace(/_direct/i, ''), ent.replace(/_sd(_direct)?$/i, '_hd'), ent.replace(/_hd_stream_direct$/i, '_hd_stream')];
+  return [...new Set(c)].filter(k => k !== ent && HASS?.states[k]);
 }
 function camListAll(){
   if (!HASS) return [];
@@ -2299,7 +2306,7 @@ function camFor(slot){
   if (slot === 0) return free[0] || null;
   return (ok(cfg[0]) ? free[0] : free[1]) || null;
 }
-const camName = id => (HASS?.states[id]?.attributes.friendly_name || id).replace(/\s+(HD|SD|Stream|Kamera|Mainstream|Main stream|Hauptstream)$/i, '');
+const camName = id => (HASS?.states[id]?.attributes.friendly_name || id).replace(/\s*\(Direct\)$/i, '').replace(/\s+(HD Stream|SD Stream|HD|SD|Stream|Kamera|Mainstream|Main stream|Hauptstream)$/i, '').replace(/_/g, ' ');
 function updateCamTiles(){
   ['cam1', 'cam2'].forEach((id, slot) => {
     const el = $('#' + id), ent = camFor(slot);
@@ -2524,9 +2531,15 @@ async function startLive(ent){
   const conn = HASS?.connection;
   if (!conn?.subscribeMessage) return camFallback(ent, 'keine Verbindung');
   try {
-    const caps = await conn.sendMessagePromise({type:'camera/capabilities', entity_id:ent}).catch(() => null);
-    if (caps && !(caps.frontend_stream_types || []).includes('web_rtc')) return camFallback(ent, 'Kamera liefert kein WebRTC');
-    const cfg = await conn.sendMessagePromise({type:'camera/webrtc/get_client_config', entity_id:ent}).catch(() => ({}));
+    // WebRTC-fähigen Eintrag suchen: erst die gewählte Kamera, dann normale Streams derselben Kamera
+    let wEnt = null;
+    for (const k of [ent, ...camSiblings(ent)]){
+      const caps = await conn.sendMessagePromise({type:'camera/capabilities', entity_id:k}).catch(() => null);
+      if (!caps || (caps.frontend_stream_types || []).includes('web_rtc')){ wEnt = k; break; }
+    }
+    if (camEnt !== ent) return;
+    if (!wEnt) return camFallback(ent, 'Kamera liefert kein WebRTC. Wähle unten den Stream ohne „Direct“');
+    const cfg = await conn.sendMessagePromise({type:'camera/webrtc/get_client_config', entity_id:wEnt}).catch(() => ({}));
     if (camEnt !== ent) return;
     const pc = new RTCPeerConnection(cfg?.configuration || {}); camPc = pc;
     pc.addTransceiver('video', {direction:'recvonly'});
@@ -2544,7 +2557,7 @@ async function startLive(ent){
     const ms = new MediaStream();
     pc.ontrack = e => { ms.addTrack(e.track); v.srcObject = ms; v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); setSndBtn(); }); setSndBtn(); };
     const pending = [];
-    const sendCand = c => conn.sendMessagePromise({type:'camera/webrtc/candidate', entity_id:ent, session_id:camSession, candidate:c}).catch(() => {});
+    const sendCand = c => conn.sendMessagePromise({type:'camera/webrtc/candidate', entity_id:wEnt, session_id:camSession, candidate:c}).catch(() => {});
     pc.onicecandidate = e => { if (!e.candidate) return; const c = e.candidate.toJSON(); camSession ? sendCand(c) : pending.push(c); };
     pc.onconnectionstatechange = () => {
       if (camPc !== pc) return;
@@ -2570,7 +2583,7 @@ async function startLive(ent){
         try { await pc.addIceCandidate(typeof c === 'string' ? {candidate:c, sdpMLineIndex:0} : {candidate:c.candidate, sdpMid:c.sdpMid ?? c.sdp_mid ?? null, sdpMLineIndex:c.sdpMLineIndex ?? c.sdp_m_line_index ?? 0}); } catch(e){}
       }
       else if (ev.type === 'error') camFallback(ent, ev.message || ev.code || 'Fehler');
-    }, {type:'camera/webrtc/offer', entity_id:ent, offer:offer.sdp});
+    }, {type:'camera/webrtc/offer', entity_id:wEnt, offer:offer.sdp});
     camTimer = setTimeout(() => { if (camPc === pc && pc.connectionState !== 'connected') camFallback(ent, 'Zeitüberschreitung'); }, 15000);
   } catch(e){ camFallback(ent, e?.message || 'Fehler'); }
 }
