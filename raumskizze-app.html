@@ -904,16 +904,25 @@ function haHeatEntities(){
     .map(s => ({id:s.entity_id, name:(s.attributes.friendly_name || s.entity_id) + (s.entity_id.startsWith('climate.') ? ' (Thermostat)' : ' (Sensor)')}))
     .sort((a,b) => a.name.localeCompare(b.name, 'de'));
 }
+// Temperatursensor desselben Geräts (falls das Thermostat selbst keine Ist-Temperatur meldet)
+function deviceTempSensor(entityId){
+  const ents = HASS?.entities || {}, dev = ents[entityId]?.device_id; if (!dev) return null;
+  return Object.keys(ents).map(k => HASS.states[k]).find(x => x && ents[x.entity_id]?.device_id === dev && isTempSensor(x) && numOr(x.state) != null) || null;
+}
 function heatInfo(it){
   const s = HASS && it.entity ? HASS.states[it.entity] : null; if (!s) return null;
   const a = s.attributes, unit = HASS.config?.unit_system?.temperature || '°C';
+  const offline = s.state === 'unavailable' || s.state === 'unknown';
   if (s.entity_id.startsWith('climate.')){
     const action = a.hvac_action || (s.state === 'off' ? 'off' : null);
-    return {climate:true, name:a.friendly_name, cur:numOr(a.current_temperature), target:numOr(a.temperature), action, mode:s.state, unit,
+    let cur = numOr(a.current_temperature), src = null;
+    if (cur == null && !offline){ const t = deviceTempSensor(s.entity_id); if (t){ cur = +t.state; src = t.entity_id; } }
+    return {climate:true, name:a.friendly_name, cur, src, offline, target:numOr(a.temperature), action, mode:s.state, unit,
             step:numOr(a.target_temp_step) || 0.5, min:numOr(a.min_temp) ?? 5, max:numOr(a.max_temp) ?? 30};
   }
-  return {climate:false, name:a.friendly_name, cur:numOr(s.state), unit:a.unit_of_measurement || unit};
+  return {climate:false, name:a.friendly_name, cur:numOr(s.state), offline, unit:a.unit_of_measurement || unit};
 }
+const heatText = hi => hi.offline ? 'offline' : hi.cur == null ? (hi.climate && hi.target != null ? `Soll ${fmt(hi.target, 1)} °` : 'kein Messwert') : fmtT(hi.cur, hi.unit);
 const fmtT = (v, u='°C') => v == null ? '–' : `${fmt(v,1)} ${u}`;
 function heatStatus(h){
   if (!h) return '';
@@ -3232,14 +3241,14 @@ function updateRollos(){
     }
     if (isHeat){
       const hi = heatInfo(it), off = !hi;
-      const txtH = hi ? `${hi.name || 'Heizkörper'} · ${fmtT(hi.cur, hi.unit)}` : it.entity && HASS ? `${it.entity} · ?` : 'Heizkörper · nicht zugeordnet';
-      const shownH = useMode ? (hi ? fmtT(hi.cur, hi.unit) : 'nicht zugeordnet') : txtH;
+      const txtH = hi ? `${hi.name || 'Heizkörper'} · ${heatText(hi)}` : it.entity && HASS ? `${it.entity} · nicht gefunden` : 'Heizkörper · nicht zugeordnet';
+      const shownH = useMode ? (hi ? heatText(hi) : it.entity && HASS ? 'nicht gefunden' : 'nicht zugeordnet') : txtH;
       const tx = el.lastChild; if (tx.textContent !== shownH) tx.textContent = shownH;
       const heating = !!hi && hi.action === 'heating';
       el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
-      el.classList.toggle('off', off || (hi?.climate && hi.mode === 'off'));
+      el.classList.toggle('off', off || !!hi?.offline || (hi?.climate && hi.mode === 'off'));
       el.classList.toggle('heat', heating);
-      el.classList.toggle('idle', !!hi && hi.climate && !heating && hi.mode !== 'off');
+      el.classList.toggle('idle', !!hi && hi.climate && !heating && hi.mode !== 'off' && !hi.offline);
       el.classList.toggle('temp', !!hi && !hi.climate);
       updateGlow(it, useMode && heating ? 0xff4b2b : null);
       tmpV.set(it.x, useMode ? 0.1 : 1.0, it.z).project(cam());
