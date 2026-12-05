@@ -180,6 +180,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .wp-hint.warn{background:var(--warn-soft);border-color:var(--warn)}.wp-hint.alert{background:#fbd8d4;border-color:#e2766b;color:#7a1a12}
 .wp-hint .em{font-size:20px}.wp-hint span:nth-child(2){flex:1;min-width:0}
 .wp-days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.wp-facts .tap{cursor:pointer;border-color:var(--accent)}
 .wp-src summary{cursor:pointer;color:var(--muted);font-size:12.5px;padding:4px 0}.wp-src[open] summary{margin-bottom:6px}
 .wp-days .d{font-size:10px;color:var(--muted);text-transform:uppercase;font-weight:600}.wp-days .em{font-size:18px;display:block}.wp-days .lo{color:var(--muted)}
 .topbar.open .tb .chev{transform:rotate(180deg)}
@@ -1167,6 +1168,10 @@ insp.addEventListener('click', e => {
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
   if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
+  if (act === 'wp-src'){
+    const d = $('.wp-src'); if (d){ d.open = true; d.scrollIntoView({behavior:'smooth', block:'end'}); setTimeout(() => $('#wpHum')?.focus(), 400); }
+    return;
+  }
   if (act === 'wx-rollos'){
     const ids = allRolloEntities(), open = b.dataset.dir === 'open';
     if (ids.length && HASS){ haCall('cover', open ? 'open_cover' : 'close_cover', {entity_id:ids}); toast(`${ids.length} Rollos fahren ${open ? 'hoch' : 'runter'}.`); }
@@ -1862,20 +1867,20 @@ function renderWxHint(){
 function wxPanelBody(){
   const n = wxNow(); if (!n.ws && n.t == null) return '<p class="note">Kein Wetterdienst gefunden. Richte z. B. „Meteorologisk institutt (Met.no)“ in Home Assistant ein.</p>';
   const [em, txt] = WX[n.cond] || ['🌡️', ''];
-  const fact = (l, v) => v ? `<div><small>${l}</small><b>${v}</b></div>` : '';
+  const fact = (l, v, src) => v ? `<div${src ? ' class="tap" role="button" tabindex="0" data-act="wp-src" title="Fühler auswählen"' : ''}><small>${l}</small><b>${v}</b></div>` : '';
   const sun = HASS?.states['sun.sun']?.attributes || {}, hm = iso => iso ? new Date(iso).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : '';
   const hints = wxHints();
   const hours = (wxHourly || []).filter(h => Date.parse(h.datetime) > Date.now() - 30 * 60e3).slice(0, 12);
   const days = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5), today = new Date().toDateString();
   return `<div class="wp-now"><span class="em" aria-hidden="true">${em}</span><div><b>${fmtT(n.t)}</b><small>${esc(txt)}${n.feels != null ? ` · gefühlt ${r0(n.feels)} °C` : ''} · ${esc(n.src)}</small></div></div>
     ${hints.map(h => `<div class="wp-hint ${h.lvl}"><span class="em" aria-hidden="true">${h.em}</span><span>${esc(h.text)}</span>${h.act && allRolloEntities().length ? `<button class="btn" data-act="wx-rollos" data-dir="${h.act}">${h.act === 'open' ? '▲ Rollos hoch' : '▼ Rollos runter'}</button>` : ''}</div>`).join('')}
-    <div class="wp-facts">${fact(n.humSrc === 'sensor' ? 'Luftfeuchte · Fühler' : 'Luftfeuchte', n.hum != null ? fmt(n.hum, 0) + ' %' : '')}${fact('Wind', n.wind != null ? `${fmt(n.wind, 0)} ${esc(n.wUnit)}${n.dir ? ' ' + n.dir : ''}` : '')}${fact('Böen', n.gust != null ? `${fmt(n.gust, 0)} ${esc(n.wUnit)}` : '')}${fact('Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${esc(n.pUnit)}` : '')}${fact('Sonnenaufgang', hm(sun.next_rising))}${fact('Sonnenuntergang', hm(sun.next_setting))}</div>
+    <div class="wp-facts">${fact(n.humSrc === 'sensor' ? 'Feuchte · Fühler' : 'Feuchte · Wetterdienst', n.hum != null ? fmt(n.hum, 0) + ' %' : '–', true)}${fact('Wind', n.wind != null ? `${fmt(n.wind, 0)} ${esc(n.wUnit)}${n.dir ? ' ' + n.dir : ''}` : '')}${fact('Böen', n.gust != null ? `${fmt(n.gust, 0)} ${esc(n.wUnit)}` : '')}${fact('Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${esc(n.pUnit)}` : '')}${fact('Sonnenaufgang', hm(sun.next_rising))}${fact('Sonnenuntergang', hm(sun.next_setting))}</div>
     ${hours.length ? `<span class="lbl">Die nächsten Stunden</span><div class="wp-hours">${hours.map(h => { const d = new Date(h.datetime), pp = numOr(h.precipitation_probability);
       return `<div><span class="h">${d.getHours()} Uhr</span><span class="em" aria-hidden="true">${(WX[h.condition] || ['🌡️'])[0]}</span><b>${numOr(h.temperature) == null ? '–' : r0(+h.temperature) + '°'}</b><span class="pr">${pp ? '💧' + fmt(pp, 0) + '%' : ''}</span></div>`; }).join('')}</div>` : ''}
     ${days.length ? `<span class="lbl">Nächste Tage</span><div class="wp-days">${days.map(f => { const d = new Date(f.datetime), hi = numOr(f.temperature), lo = numOr(f.templow), pp = numOr(f.precipitation_probability);
       return `<div><span class="d">${d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '')}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span><b>${hi == null ? '–' : r0(hi) + '°'}</b> <span class="lo">${lo == null ? '' : r0(lo) + '°'}</span>${pp ? `<br><span style="color:#2f7bd8;font-size:10px">💧${fmt(pp, 0)}%</span>` : ''}</div>`; }).join('')}</div>` : ''}`;
 }
-function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>${HASS ? `<details class="wp-src"><summary>Fühler auswählen</summary>${wxSourceSelects('wp')}</details>` : ''}`; }
+function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2>${HASS ? '<button class="ix" data-act="wp-src" aria-label="Fühler auswählen" title="Fühler auswählen" style="margin-left:auto;margin-right:6px">⚙</button>' : ''}<button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>${HASS ? `<details class="wp-src"><summary>Fühler auswählen</summary>${wxSourceSelects('wp')}</details>` : ''}`; }
 setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wxpanel' && $('#wpBody')){ const h = wxPanelBody(); if ($('#wpBody').innerHTML !== h) $('#wpBody').innerHTML = h; } }, 3000);
 setTimeout(renderWxHint, 2500);
 
