@@ -172,6 +172,28 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .topbar .fl button.dot::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:#e23b2a;box-shadow:0 0 0 2px var(--panel)}
 #c{transition:opacity .22s}
 #c.fade{opacity:.15}
+.app.use .rl.kburn .ic{background:#e8642c;box-shadow:0 0 0 2px #fff,0 0 12px 5px rgba(255,120,40,.85),0 0 26px 10px rgba(255,90,20,.4);animation:kflick 1.6s ease-in-out infinite}
+.app.use .rl.kidle .ic{background:#fff;color:#c8442c}
+.app.use .rl.kwarn .ic{background:#f0b323;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(245,185,40,.85)}
+.app.use .rl.kerr .ic{background:#e23b2a;box-shadow:0 0 0 2px #fff,0 0 12px 5px rgba(226,59,42,.9);animation:lampblink 1s ease-in-out infinite}
+@keyframes kflick{0%,100%{filter:brightness(1)}30%{filter:brightness(1.15)}55%{filter:brightness(.92)}80%{filter:brightness(1.08)}}
+@media (prefers-reduced-motion: reduce){.app.use .rl.kburn .ic{animation:none}}
+.ks-top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;align-items:stretch}
+.ks-card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.ks-card[data-act]{cursor:pointer}
+.ks-card svg{width:100%;height:auto;max-height:150px}
+.ks-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ks-chips span{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line)}
+.ks-chips span.hot{background:#fde3d6;color:#a43a12;border-color:#f0a27e}
+.ks-chips span.warn{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.ks-chips span.err{background:#fbd8d4;color:#a8231a;border-color:#e2766b}
+.ks-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ks-grid div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0;cursor:pointer}
+.ks-grid div small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ks-grid div b{font-variant-numeric:tabular-nums;font-size:15px}
+@media (max-width:380px){.ks-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ks-ax{font-size:9px;fill:var(--muted)}
+.ks-big{font-family:var(--f-display);font-weight:700;fill:var(--fg)}
 .app.use .rl.mok .ic{background:#1fb85a;border-radius:50%}
 .app.use .rl.malarm .ic{background:#e23b2a;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 12px 5px rgba(226,59,42,.9);animation:lampblink 1s ease-in-out infinite}
 .app.use .rl.mopen .ic{background:#f0a01a;border-radius:50%}
@@ -457,6 +479,7 @@ const T = {
   teppich: {name:'Teppich',        w:2.0, d:1.4,  color:'#c4664f', icon:'<rect x="4" y="5" width="32" height="20"/><rect class="a" x="9" y="9" width="22" height="12"/>'},
   pflanze: {name:'Pflanze',        w:0.5, d:0.5,  color:'#4f8a4c', icon:'<circle cx="20" cy="15" r="10"/><path class="a" d="M20 7v16M13 12l7 4 7-4"/>'},
   lampe:   {name:'Stehlampe',      w:0.4, d:0.4,  color:'#e9d8b4', icon:'<circle cx="20" cy="15" r="9"/><circle class="a" cx="20" cy="15" r="3"/>'},
+  kessel:  {name:'Heizkessel',     w:0.6, d:0.6,  color:'#c8442c', icon:'<rect x="12" y="5" width="16" height="21" rx="2"/><path class="a" d="M20 21c-3 0-4-2.2-4-4 0-2.5 2.5-3.5 2.5-6 1.8 1.2 3.5 3.3 3.5 5.5 0 .8-.2 1.6-.6 2.2.9-.3 1.6-1 1.6-2 1 1 1 2.3 1 2.8 0 1-.8 1.5-4 1.5z"/>'},
   melder:  {name:'Melder',         w:0.3, d:0.3,  color:'#f1f1ee', icon:'<circle cx="20" cy="15" r="10"/><circle class="a" cx="20" cy="15" r="3"/><path class="a" d="M14 9l12 12"/>'},
   label:   {name:'Beschriftung',   w:0.6, d:0.3,  color:'#ffffff', icon:'<path d="M8 22V8h24v14z"/><path class="a" d="M13 13h14M13 17h9"/>'},
   calpt:   {name:'Sauger steht hier', w:0.24, d:0.24, color:'#d63b2f', icon:''},
@@ -502,8 +525,10 @@ function save(){
   catch(e){ if(!saveWarned){ toast('Speicher voll: große Bilder werden nicht dauerhaft gespeichert.'); saveWarned = true; } }
 }
 let state = load() || sample();
-const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label'];
-state.items = state.items.filter(i => PIN_TYPES.includes(i.type));   // Möbel entfernt, Bild-Symbole bleiben
+const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label','kessel'];
+state.items = state.items.filter(i => PIN_TYPES.includes(i.type));
+function migrateKessel(items){ for (const i of items || []) if (i.type === 'heizung' && /hdg.*kesseltemperatur/i.test(i.entity || '')){ i.type = 'kessel'; i.color = '#c8442c'; } }
+migrateKessel(state.items); for (const d of Object.values(state.floorsData || {})) migrateKessel(d.items);   // Möbel entfernt, Bild-Symbole bleiben
 
 /* ---------- Three.js Grundgerüst ---------- */
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
@@ -637,6 +662,7 @@ const BUILD = {
     const sh = cyl(0.12,0.22,0.3,mat(it.color,{emissive:new THREE.Color(it.color),emissiveIntensity:0.35,side:THREE.DoubleSide}),0,1.58,0,28);
     sh.geometry = new THREE.CylinderGeometry(0.12,0.22,0.3,28,1,true); g.add(sh);
     const pl = new THREE.PointLight(0xffd9a0, 1.2, 4, 2); pl.position.set(0,1.5,0); g.add(pl); },
+  kessel(g,it){ g.add(box(0.6,1.4,0.6,mat('#e9e6df'),0,0.7,0)); g.add(box(0.5,0.25,0.02,mat(it.color),0,1.1,0.31)); },
   melder(g,it){ g.add(cyl(0.13,0.13,0.05,mat(it.color),0,0.03,0,24)); g.add(cyl(0.04,0.04,0.02,mat('#d63b2f'),0,0.065,0,12)); },
   label(g,it){ g.add(box(0.5,0.02,0.18,mat('#2b3136'),0,0.01,0)); },
   calpt(g,it){ const m = new THREE.Mesh(new THREE.ConeGeometry(0.12,0.35,20), mat('#d63b2f')); m.rotation.x = Math.PI; m.position.y = 0.2; g.add(m); },
@@ -840,6 +866,9 @@ function findItem(id){ return state.items.find(i => i.id === id); }
 function findRoom(id){ return state.rooms.find(r => r.id === id); }
 function select(s){ invalidate();
   if (sel?.kind === 'camera' && !(s?.kind === 'camera' && s.slot === sel.slot)) stopLive();
+  if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'kessel') s = {kind:'kessel', id:s.id};
+  // Diagramm-Rückseite nur innerhalb desselben Felds behalten
+  if (!(s && sel && s.kind === sel.kind && (s.kind === 'energy' || s.kind === 'kessel'))) enChart = null;
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -1013,6 +1042,8 @@ function renderInspector(){
     html = healthHtml();
   } else if (sel.kind === 'camera'){
     html = camPanelHtml(sel.slot);
+  } else if (sel.kind === 'kessel'){
+    html = kesselPanelHtml(findItem(sel.id));
   } else if (sel.kind === 'energy'){
     html = energyPanelHtml();
   } else if (sel.kind === 'waste'){
@@ -1043,7 +1074,7 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', sel.kind === 'waste' || sel.kind === 'energy');
+  insp.classList.toggle('big', sel.kind === 'waste' || sel.kind === 'energy' || sel.kind === 'kessel');
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -1058,6 +1089,7 @@ insp.addEventListener('click', e => {
   if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
+  if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
   if (act === 'sync-restore'){
     try { const b = JSON.parse(localStorage.getItem(KEY + '-backup')); if (b){ applyRemote(b); save(); toast('Vorheriger Stand wiederhergestellt und in Home Assistant gespeichert.'); } } catch(e){ toast('Keine Sicherung gefunden.'); }
     return;
@@ -2245,6 +2277,84 @@ function melderInfo(it){
   return {cls:on ? 'alarm' : 'ok', text:on ? (dc === 'smoke' ? 'RAUCH!' : dc === 'moisture' ? 'WASSER!' : 'ALARM') : 'OK'};
 }
 
+/* ---------- Heizkessel (HDG Bavaria) ---------- */
+// Alle Sensoren des Kessels über das gemeinsame Präfix der Kesseltemperatur finden
+function kesselPrefix(it){
+  const m = /^sensor\.(.*?)kesseltemperatur_ist$/.exec(it.entity || '');
+  if (m) return m[1];
+  const k = HASS && Object.keys(HASS.states).find(x => /^sensor\..*hdg.*kesseltemperatur_ist$/.test(x));
+  return k ? /^sensor\.(.*?)kesseltemperatur_ist$/.exec(k)[1] : null;
+}
+function ks(it, key, dom='sensor'){ const p = kesselPrefix(it); return p && HASS ? HASS.states[`${dom}.${p}${key}`] || null : null; }
+const ksNum = (it, key) => numOr(ks(it, key)?.state);
+function kesselInfo(it){
+  const temp = ksNum(it, 'kesseltemperatur_ist');
+  const status = ks(it, 'kessel_status')?.state || '', phase = ks(it, 'kessel_betriebsphase')?.state || '', anlage = ks(it, 'anlage_status')?.state || '';
+  const nach = ks(it, 'kessel_nachlegen_anzeige')?.state || '', nachBed = ks(it, 'kessel_nachlegebedarf')?.state || '';
+  const txt = (status + ' ' + phase).toLowerCase();
+  const err = /stör|fehler|error|alarm/i.test(anlage + ' ' + status);
+  const burning = !err && /heiz|brenn|betrieb|anheiz|zünd|leistung|ausbrand|regel/.test(txt) && !/^aus|bereit|ruhe|aus$|stand|stopp/.test(phase.toLowerCase());
+  const nachlegen = /^(on|ja|true|nachlegen.*)$/i.test(nach) || (numOr(nachBed) != null ? numOr(nachBed) > 0 : /ja|nachlegen/i.test(nachBed));
+  const ladung = ksNum(it, 'puffer_ladezustand');
+  return {temp, status, phase, anlage, err, burning, nachlegen, ladung, unit:ks(it, 'kesseltemperatur_ist')?.attributes.unit_of_measurement || '°C'};
+}
+function kesselGauge(t){
+  const v = Math.max(0, Math.min(100, t ?? 0)), a0 = Math.PI * 0.8, a1 = Math.PI * 2.2, ang = a0 + (a1 - a0) * v / 100;
+  const pt = (a, r) => [60 + r * Math.cos(a), 62 + r * Math.sin(a)];
+  const arc = (from, to, r) => { const [x0, y0] = pt(from, r), [x1, y1] = pt(to, r); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const seg = (f, to, c) => `<path d="${arc(a0 + (a1 - a0) * f / 100, a0 + (a1 - a0) * to / 100, 46)}" stroke="${c}" stroke-width="9" fill="none"/>`;
+  const [nx, ny] = pt(ang, 38);
+  return `<svg viewBox="0 0 120 110" role="img" aria-label="Kesseltemperatur ${t == null ? 'unbekannt' : fmt(t, 1) + ' Grad'}">
+    ${seg(0, 60, '#5b9bd5')}${seg(60, 85, '#2fb36a')}${seg(85, 92, '#f0b323')}${seg(92, 100, '#e23b2a')}
+    <line x1="60" y1="62" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="var(--fg)" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="62" r="4" fill="var(--fg)"/>
+    <text x="60" y="92" text-anchor="middle" class="ks-big" font-size="18">${t == null ? '–' : fmt(t, 1) + '°'}</text>
+    <text x="20" y="104" class="ks-ax" text-anchor="middle">0</text><text x="100" y="104" class="ks-ax" text-anchor="middle">100</text></svg>`;
+}
+function tempColor(t){ if (t == null) return '#9aa6ab'; const k = Math.max(0, Math.min(1, (t - 25) / 55)); return `hsl(${Math.round(220 - 220 * k)}, 75%, ${Math.round(52 - 6 * k)}%)`; }
+function kesselTank(it){
+  const o = ksNum(it, 'puffer_temperatur_oben'), m = ksNum(it, 'puffer_temperatur_mitte'), u = ksNum(it, 'puffer_temperatur_unten'), l = ksNum(it, 'puffer_ladezustand');
+  return `<svg viewBox="0 0 90 120" role="img" aria-label="Pufferspeicher oben ${o ?? '–'}, Mitte ${m ?? '–'}, unten ${u ?? '–'} Grad">
+    <defs><linearGradient id="ksTank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tempColor(o)}"/><stop offset=".5" stop-color="${tempColor(m)}"/><stop offset="1" stop-color="${tempColor(u)}"/></linearGradient></defs>
+    <rect x="8" y="6" width="40" height="104" rx="18" fill="url(#ksTank)" stroke="var(--line)" stroke-width="2"/>
+    ${[[o, 22, 'oben'], [m, 58, 'Mitte'], [u, 94, 'unten']].map(([v, y, n]) => `<line x1="48" y1="${y}" x2="54" y2="${y}" stroke="var(--muted)"/><text x="56" y="${y - 2}" class="ks-ax">${n}</text><text x="56" y="${y + 9}" class="ks-big" font-size="11">${v == null ? '–' : fmt(v, 0) + '°'}</text>`).join('')}
+    ${l != null ? `<text x="28" y="64" text-anchor="middle" class="ks-big" font-size="13" fill="#fff" style="fill:#fff">${fmt(l, 0)}%</text>` : ''}</svg>`;
+}
+function kesselBody(it){
+  const ki = kesselInfo(it), p = kesselPrefix(it);
+  if (!p) return '<p class="note">Keine HDG-Kesseldaten gefunden.</p>';
+  const v = (key, label, d) => { const st = ks(it, key); if (!st) return ''; return `<div data-act="en-chart" data-ids="${esc(st.entity_id)}" data-title="${esc(label)}"><small>${esc(label)}</small><b>${esc(st.state === 'unavailable' ? '–' : (numOr(st.state) != null ? fmt(+st.state, d ?? (Math.abs(+st.state) < 10 ? 1 : 0)) + (st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : '') : st.state))}</b></div>`; };
+  const chips = [ki.status && `<span class="${ki.burning ? 'hot' : ''}">${ki.burning ? '🔥 ' : ''}${esc(ki.status)}</span>`, ki.phase && `<span>${esc(ki.phase)}</span>`,
+    ki.anlage && `<span class="${ki.err ? 'err' : ''}">Anlage: ${esc(ki.anlage)}</span>`, ki.nachlegen && '<span class="warn">🪵 Nachlegen</span>'].filter(Boolean).join('');
+  const sel = (key, label) => { const st = ks(it, key, 'select'); if (!st) return ''; return `<div class="field"><label class="lbl" for="ks_${key}">${esc(label)}</label><select id="ks_${key}" data-ks-select="${esc(st.entity_id)}">${(st.attributes.options || []).map(o => `<option${o === st.state ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`; };
+  const upd = HASS.states[`button.${p}alles_aktualisieren`];
+  return `<div class="ks-chips">${chips}</div>
+    <div class="ks-top">
+      <div class="ks-card" data-act="en-chart" data-ids="sensor.${esc(p)}kesseltemperatur_ist" data-title="Kesseltemperatur"><small class="lbl">Kessel</small>${kesselGauge(ki.temp)}</div>
+      <div class="ks-card" data-act="en-chart" data-ids="${['oben','mitte','unten'].map(x => `sensor.${p}puffer_temperatur_${x}`).filter(x => HASS.states[x]).join(',')}" data-title="Pufferspeicher"><small class="lbl">Puffer</small>${kesselTank(it)}</div>
+    </div>
+    <span class="lbl">Kessel</span>
+    <div class="ks-grid">${v('kesselleistung_ist', 'Leistung')}${v('kessel_rucklauftemperatur_ist', 'Rücklauf')}${v('kessel_abgastemperatur_ist', 'Abgas')}${v('brennraumtemperatur', 'Brennraum')}${v('kessel_restsauerstoff_ist', 'Restsauerstoff')}${v('kessel_betriebsstunden', 'Betriebsstunden', 0)}</div>
+    <span class="lbl">Wärme</span>
+    <div class="ks-grid">${v('ww1_temperatur_ist', 'Warmwasser')}${v('hk1_vorlauftemperatur_ist', 'Heizkreis 1')}${v('hk2_vorlauftemperatur_ist', 'Heizkreis 2')}${v('puffer_ladezustand', 'Puffer geladen')}${v('aussentemperatur', 'Außen (Kessel)')}</div>
+    <span class="lbl">Brennstoff</span>
+    <div class="ks-grid">${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}</div>
+    ${sel('hk1_betriebsart', 'Heizkreis 1 Betriebsart')}${sel('hk2_betriebsart', 'Heizkreis 2 Betriebsart')}
+    ${upd ? `<div class="row"><button class="btn" data-act="ks-refresh" data-ent="${esc(upd.entity_id)}">⟳ Alle Kesselwerte aktualisieren</button></div>` : ''}
+    <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>`;
+}
+function kesselPanelHtml(it){
+  if (!it) return '';
+  return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
+    <div class="face front"><div class="ih"><h2>🔥 Heizkessel</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="ksBody">${kesselBody(it)}</div></div>
+    <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div></div>`;
+}
+setInterval(() => {
+  if (sel?.kind !== 'kessel' || enChart || !$('#ksBody')) return;
+  if (document.activeElement && $('#ksBody').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+  const it = findItem(sel.id); if (!it) return;
+  const h = kesselBody(it); if ($('#ksBody').innerHTML !== h) $('#ksBody').innerHTML = h;
+}, 3000);
+
 /* ---------- Etagen: UG / EG ---------- */
 const STOREYS = ['ug', 'eg'];
 const FLOOR_KEYS = ['plan', 'items', 'rooms', 'vacuum'];
@@ -2253,7 +2363,7 @@ const UG_SEED = {img:'/local/ug_haus.png', width:12, vacuum:'vacuum.keller', ite
   {type:'rollo', entity:'cover.ug_bad', l:31, t:22}, {type:'rollo', entity:'cover.ug_flugel', l:71, t:17}, {type:'rollo', entity:'cover.ug_schrankraum', l:94.5, t:44},
   {type:'heizung', entity:'climate.ug_schlafzimmer', l:72, t:37}, {type:'heizung', entity:'climate.hk_kg_schrankraum', l:81, t:47.5},
   {type:'heizung', entity:'sensor.temperatur_keller_temperatur', l:30.5, t:55.5},
-  {type:'heizung', entity:'sensor.keller_hdg_boiler_192_168_1_66_kesseltemperatur_ist', l:12.7, t:44},
+  {type:'kessel', entity:'sensor.keller_hdg_boiler_192_168_1_66_kesseltemperatur_ist', l:12.7, t:44},
   {type:'melder', entity:'binary_sensor.ug_heizraum_rauchmelder', l:19.5, t:31},
   {type:'sauger', entity:'vacuum.keller', l:83, t:83},
   {type:'label', name:'Heizraum', l:12.7, t:23.5}, {type:'label', name:'Schlafraum', l:50.5, t:12.5}, {type:'label', name:'WC', l:43.5, t:70}, {type:'label', name:'Schrankraum', l:88, t:33.5},
@@ -2267,7 +2377,7 @@ async function seedUG(){
   if (!a) toast('Kellerbild /local/ug_haus.png nicht gefunden. Lade es über Zahnrad → Grundriss-Bild hoch.');
   const aspect = a || 1.5, W = UG_SEED.width, H = W / aspect;
   const plan = a ? {img:UG_SEED.img, aspect, width:W, opacity:1, x:0, z:0} : null;
-  const colors = {rollo:'#d9dcdf', heizung:'#f1f1ee', sauger:'#3a3f44', melder:'#f1f1ee', label:'#ffffff'};
+  const colors = {rollo:'#d9dcdf', heizung:'#f1f1ee', sauger:'#3a3f44', melder:'#f1f1ee', label:'#ffffff', kessel:'#c8442c'};
   const items = UG_SEED.items.map(s => ({id:uid(), type:s.type, entity:s.entity, name:s.name, rot:0, color:colors[s.type],
     x:Math.round((-W/2 + s.l / 100 * W) * 100) / 100, z:Math.round((-H/2 + s.t / 100 * H) * 100) / 100}));
   return {plan, items, rooms:[], vacuum:UG_SEED.vacuum};
@@ -2285,6 +2395,7 @@ async function switchFloor(id){
     if (!nxt && id === 'ug') nxt = await seedUG();
     nxt = nxt || {plan:null, items:[], rooms:[]};
     for (const k of FLOOR_KEYS) state[k] = nxt[k] ?? (k === 'items' || k === 'rooms' ? [] : null);
+    migrateKessel(state.items);
     delete state.floorsData[id];
     state.floor = id;
     select(null); buildRooms(); buildItems(); buildPlan(); wallsLabel();
@@ -2308,6 +2419,7 @@ function updateFloorDots(){
       for (const it of d.items || []){ const st = it.entity && HASS.states[it.entity]; if (!st) continue;
         if (st.state === 'unavailable'){ attn = true; why.push('nicht erreichbar'); }
         if (it.type === 'melder' && melderInfo(it).cls === 'alarm'){ attn = true; why.push('Alarm'); }
+        if (it.type === 'kessel'){ const ki = kesselInfo(it); if (ki.err){ attn = true; why.push('Kesselstörung'); } else if (ki.nachlegen){ attn = true; why.push('Holz nachlegen'); } }
         if (['opening', 'closing'].includes(st.state)){ attn = true; why.push('Rollo fährt'); } }
       const v = d.vacuum && HASS.states[d.vacuum]; if (v && ['cleaning', 'returning', 'error'].includes(v.state)){ attn = true; why.push('Sauger ' + (VAC_ST[v.state] || v.state)); }
     }
@@ -2316,6 +2428,7 @@ function updateFloorDots(){
     b.title = b.getAttribute('aria-label');
   }
 }
+insp.addEventListener('change', e => { if (e.target.dataset.ksSelect){ haCall('select', 'select_option', {entity_id:e.target.dataset.ksSelect, option:e.target.value}); toast('Betriebsart geändert.'); } });
 insp.addEventListener('input', e => { if (e.target.id === 'lblName'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.name = e.target.value; save(); } } });
 $('#tbFloor').addEventListener('click', e => { const b = e.target.closest('button[data-floor]'); if (b) switchFloor(b.dataset.floor); });
 renderFloorBar();
@@ -2331,7 +2444,7 @@ function usedEntities(){
   const allItems = [...state.items.map(i => [i, (state.floor || 'eg').toUpperCase()]), ...Object.entries(state.floorsData || {}).flatMap(([f, d]) => (d.items || []).map(i => [i, f.toUpperCase()]))];
   for (const [it, fl] of allItems){
     if (!it.entity) continue;
-    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
+    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
   }
   for (const d of Object.values(state.floorsData || {})) if (d.vacuum) add(d.vacuum, 'Staubsauger');
   const ws = weatherState(); if (ws) add(ws.entity_id, 'Wettervorhersage');
@@ -2375,6 +2488,7 @@ function checkHealth(){
   }
   if (hass){
     const allIt = [...state.items, ...Object.values(state.floorsData || {}).flatMap(d => d.items || [])];
+    for (const it of allIt) if (it.type === 'kessel'){ const ki = kesselInfo(it); if (ki.err) probs.unshift({title:`🔥 Heizkessel: Störung`, detail:`Anlage: ${ki.anlage || '–'} · Kessel: ${ki.status || '–'}`}); else if (ki.nachlegen) probs.push({warn:true, title:'🪵 Heizkessel: Holz nachlegen', detail:`Nachlegebedarf · ${ks(it, 'kessel_nachlegebedarf')?.state ?? ''}`}); }
     for (const it of allIt) if (it.type === 'melder' && melderInfo(it).cls === 'alarm'){
       const st = hass.states[it.entity];
       probs.unshift({title:`🚨 ${st?.attributes.friendly_name || it.entity}: ${melderInfo(it).text}`, detail:`Melder · ${it.entity} · ${sinceText(st?.last_changed)}`});
@@ -2995,6 +3109,22 @@ function updateRollos(){
       const t = it.name || 'Raum'; if (el.lastChild.textContent !== t) el.lastChild.textContent = t;
       tmpV.set(it.x, 0.1, it.z).project(cam());
       placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1, fixed:true});
+      continue;
+    }
+    if (it.type === 'kessel'){
+      const ki = kesselInfo(it);
+      if (!el._k){ el._k = 1; el.querySelector('.ic').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 21c-3.6 0-5.5-2.4-5.5-5 0-3.4 3.2-4.8 3.2-8.3 2.3 1.6 4.6 4.3 4.6 7.2 0 1-.3 1.9-.7 2.6 1.2-.4 2-1.4 2.2-2.6 1.3 1.3 1.7 3 1.7 3.8 0 1.7-1.5 2.3-5.5 2.3z" fill="currentColor" stroke="none"/></svg>'; }
+      const parts = [ki.temp == null ? '–' : `${fmt(ki.temp, 0)} °C`, ki.ladung != null ? `Puffer ${fmt(ki.ladung, 0)} %` : '', ki.nachlegen ? '🪵' : ''].filter(Boolean);
+      const txt = useMode ? parts.join(' · ') : `Heizkessel · ${parts[0]}`;
+      if (el.lastChild.textContent !== txt) el.lastChild.textContent = txt;
+      const cls = ki.err ? 'kerr' : ki.nachlegen ? 'kwarn' : ki.burning ? 'kburn' : 'kidle';
+      for (const c of ['kerr', 'kwarn', 'kburn', 'kidle']) el.classList.toggle(c, c === cls);
+      el.classList.toggle('off', ki.temp == null);
+      el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
+      updateGlow(it, useMode && cls === 'kburn' ? 0xff7a2a : useMode && cls === 'kerr' ? 0xff3b30 : null);
+      tmpV.set(it.x, 0.1, it.z).project(cam());
+      el.setAttribute('aria-label', `Heizkessel: ${parts.join(', ')}${ki.status ? ', ' + ki.status : ''}`);
+      placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
       continue;
     }
     if (it.type === 'melder'){
