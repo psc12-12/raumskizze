@@ -162,6 +162,25 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .topbar .tb b{font-family:var(--f-display);font-size:17px;font-variant-numeric:tabular-nums}
 .topbar .tb .em{font-size:18px;line-height:1}
 .topbar .tb .chev{color:var(--muted);font-size:11px;transition:transform .2s}
+.topbar .wxh{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.topbar .wxh:empty{display:none}
+.wxh.info{background:#e3eefb;color:#1f5fb0}.wxh.warn{background:var(--warn-soft);color:var(--warn)}.wxh.alert{background:#fbd8d4;color:#a8231a}
+.wp-now{display:flex;align-items:center;gap:14px}
+.wp-now .em{font-size:44px;line-height:1}
+.wp-now b{font-family:var(--f-display);font-size:34px;font-variant-numeric:tabular-nums;line-height:1.05}
+.wp-now small{display:block;color:var(--muted);font-size:12px}
+.wp-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wp-facts div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}
+.wp-facts small{font-size:10.5px;color:var(--muted)}
+.wp-facts b{font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wp-hours{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.wp-hours div{flex:0 0 auto;width:48px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums}
+.wp-hours .h{font-size:11px;color:var(--muted)}.wp-hours .em{font-size:18px}.wp-hours .pr{font-size:10px;color:#2f7bd8;min-height:12px}
+.wp-hint{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.wp-hint.warn{background:var(--warn-soft);border-color:var(--warn)}.wp-hint.alert{background:#fbd8d4;border-color:#e2766b;color:#7a1a12}
+.wp-hint .em{font-size:20px}.wp-hint span:nth-child(2){flex:1;min-width:0}
+.wp-days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.wp-days .d{font-size:10px;color:var(--muted);text-transform:uppercase;font-weight:600}.wp-days .em{font-size:18px;display:block}.wp-days .lo{color:var(--muted)}
 .topbar.open .tb .chev{transform:rotate(180deg)}
 .topbar #tbWaste{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .topbar #tbWaste span:last-child{overflow:hidden;text-overflow:ellipsis}
@@ -421,7 +440,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
     <div id="wx" class="wx" hidden>
       <div class="wx-card topbar" id="topbar" hidden>
-        <button class="tb" id="tbWx" type="button" aria-label="Wetter aufklappen"><span class="em" id="tbWxEm" aria-hidden="true">🌡️</span><b id="tbWxT">–</b><span class="chev" aria-hidden="true">▾</span></button>
+        <button class="tb" id="tbWx" type="button" aria-label="Wetter aufklappen"><span class="em" id="tbWxEm" aria-hidden="true">🌡️</span><b id="tbWxT">–</b><span class="wxh" id="tbWxHint"></span></button>
         <span class="fl" id="tbFloor" role="group" aria-label="Etage"><button type="button" data-floor="ug">UG</button><button type="button" data-floor="eg">EG</button></span>
         <button class="tb" id="tbWaste" type="button" hidden aria-label="Müllkalender öffnen"><span class="dot" id="tbWasteDot"></span><span id="tbWasteT">Müll</span></button>
       </div>
@@ -1093,6 +1112,8 @@ function renderInspector(){
     html = healthHtml();
   } else if (sel.kind === 'camera'){
     html = camPanelHtml(sel.slot);
+  } else if (sel.kind === 'wxpanel'){
+    html = wxPanelHtml();
   } else if (sel.kind === 'feuchte'){
     html = feuchtePanelHtml(findItem(sel.id));
   } else if (sel.kind === 'kessel'){
@@ -1127,7 +1148,7 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte'].includes(sel.kind));
+  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'wxpanel'].includes(sel.kind));
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -1146,6 +1167,11 @@ insp.addEventListener('click', e => {
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
   if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
+  if (act === 'wx-rollos'){
+    const ids = allRolloEntities(), open = b.dataset.dir === 'open';
+    if (ids.length && HASS){ haCall('cover', open ? 'open_cover' : 'close_cover', {entity_id:ids}); toast(`${ids.length} Rollos fahren ${open ? 'hoch' : 'runter'}.`); }
+    return;
+  }
   if (act === 'sync-restore'){
     try { const b = JSON.parse(localStorage.getItem(KEY + '-backup')); if (b){ applyRemote(b); save(); toast('Vorheriger Stand wiederhergestellt und in Home Assistant gespeichert.'); } } catch(e){ toast('Keine Sicherung gefunden.'); }
     return;
@@ -1364,7 +1390,7 @@ function fitView(){
   ortho.zoom = Math.min((ortho.right - ortho.left) / (c - a), (ortho.top - ortho.bottom) / (d - b));
   ctlO.minZoom = ortho.zoom * 0.8; ortho.updateProjectionMatrix();
 }
-var fitDist = 10;
+var fitDist = 10, envFogBase = null;
 function fitPersp(){
   let a, b, c, d;
   if (state.plan){ const p = state.plan, h = p.width / p.aspect; a = (p.x ?? 0) - p.width/2; c = a + p.width; b = (p.z ?? 0) - h/2; d = b + h; }
@@ -1472,6 +1498,8 @@ function buildEnv(kind){
   }
   ground.visible = !kind; if (grid) grid.visible = !kind;
   if (!kind) scene.fog = null;
+  envFogBase = scene.fog ? {near:scene.fog.near, far:scene.fog.far, color:scene.fog.color.clone()} : null;
+  applyWeatherFx(true);
   invalidate();
 }
 // Wolken ziehen langsam vorbei und meiden dabei das Haus
@@ -1674,12 +1702,22 @@ const WX = {
   'windy':['💨','windig'], 'windy-variant':['💨','windig, bewölkt'], 'exceptional':['⚠️','Unwetter'],
 };
 let wxSub = null, wxKey = '', wxForecast = null, wxType = 'daily', wxLast = '';
+let wxSubH = null, wxKeyH = '', wxHourly = null;
+function ensureHourly(ws){
+  const key = ws ? ws.entity_id : '';
+  if (key === wxKeyH) return;
+  wxKeyH = key; wxHourly = null;
+  if (wxSubH){ const old = wxSubH; wxSubH = null; Promise.resolve(old).then(u => typeof u === 'function' && u()).catch(() => {}); }
+  if (!ws || !((ws.attributes.supported_features || 0) & 2) || !HASS.connection?.subscribeMessage) return;
+  try { wxSubH = HASS.connection.subscribeMessage(ev => { wxHourly = ev.forecast || null; }, {type:'weather/subscribe_forecast', forecast_type:'hourly', entity_id:ws.entity_id}).catch(() => null); } catch(e){}
+}
 function weatherState(){
   if (!HASS) return null;
   const id = state.weather?.entity || Object.keys(HASS.states).find(k => k.startsWith('weather.'));
   return id ? HASS.states[id] || null : null;
 }
 function ensureForecast(ws){
+  ensureHourly(ws);
   const key = ws ? ws.entity_id : '';
   if (key === wxKey) return;
   wxKey = key; wxForecast = null;
@@ -1751,6 +1789,115 @@ function renderWeather(force){
   fcBox.hidden = !wxOpen;
 }
 setInterval(() => renderWeather(false), 2000);
+
+/* ---------- Wetter-Feld, Hinweise in der Leiste ---------- */
+const r0 = v => fmt(Math.round(v) || 0, 0);
+const COMPASS = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+function wxNow(){
+  const ws = weatherState(), outId = outdoorId(), outS = HASS && outId ? HASS.states[outId] : null, a = ws?.attributes || {};
+  const t = outS ? numOr(outS.state) : numOr(a.temperature);
+  const hum = numOr(a.humidity), wind = numOr(a.wind_speed), gust = numOr(a.wind_gust_speed), bearing = numOr(a.wind_bearing);
+  const wUnit = a.wind_speed_unit || 'km/h', kmh = v => v == null ? null : wUnit === 'm/s' ? v * 3.6 : wUnit === 'mph' ? v * 1.609 : v;
+  let feels = numOr(a.apparent_temperature);
+  const wk = kmh(wind);
+  if (feels == null && t != null && wk != null && t <= 10 && wk > 4.8) feels = 13.12 + 0.6215 * t - 11.37 * wk ** 0.16 + 0.3965 * t * wk ** 0.16;
+  return {ws, t, hum, wind, gust, wk, gk:kmh(gust), wUnit, dir:bearing == null ? '' : COMPASS[Math.round(bearing / 45) % 8], feels, cond:ws?.state || '',
+          press:numOr(a.pressure), pUnit:a.pressure_unit || 'hPa', src:outS ? 'Außenfühler' : 'Wetterdienst'};
+}
+function wxHints(){
+  const n = wxNow(), out = []; if (!n.ws && n.t == null) return out;
+  const hours = (wxHourly || []).filter(h => Date.parse(h.datetime) > Date.now() - 30 * 60e3).slice(0, 3);
+  const wet = /rain|pouring|snow|hail|lightning/.test(n.cond);
+  if (n.t != null && n.t <= 1 && ((n.hum ?? 0) >= 80 || wet || hours.some(h => /rain|snow|hail/.test(h.condition || ''))))
+    out.push({em:'❄️', short:'Glätte', text:`Glättegefahr: ${fmt(n.t, 1)} °C${n.hum != null ? ` bei ${fmt(n.hum, 0)} % Luftfeuchte` : ''}. Wege und Einfahrt können glatt sein.`, lvl:'warn'});
+  if ((n.gk ?? 0) >= 60 || (n.wk ?? 0) >= 50 || /windy/.test(n.cond) && (n.wk ?? 0) >= 35)
+    out.push({em:'💨', short:'Sturm', text:`Starker Wind: ${fmt(n.wk ?? 0, 0)} km/h${n.gk ? `, Böen ${fmt(n.gk, 0)} km/h` : ''}. Rollos ggf. hochfahren, damit sie nicht beschädigt werden.`, lvl:'alert', act:'open'});
+  if (/rain|pouring|lightning-rainy/.test(n.cond)) out.push({em:'🌧️', short:'Regen', text:'Es regnet gerade.', lvl:'info'});
+  else if (/snow|hail/.test(n.cond)) out.push({em:'🌨️', short:'Schnee', text:'Es schneit gerade.', lvl:'info'});
+  else { const r = hours.find(h => (numOr(h.precipitation_probability) ?? 0) >= 60 || /rain|pouring|snow/.test(h.condition || ''));
+    if (r){ const m = Math.max(0, Math.round((Date.parse(r.datetime) - Date.now()) / 60e3)), sn = /snow/.test(r.condition || '') || (n.t ?? 5) <= 0, w = sn ? 'Schnee' : 'Regen';
+      out.push({em:sn ? '🌨️' : '🌧️', short:m < 50 ? w + ' bald' : w + ' in 1–2 h', text:`${w} erwartet ab ca. ${new Date(r.datetime).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'})}${numOr(r.precipitation_probability) != null ? ` (${fmt(+r.precipitation_probability, 0)} %)` : ''}.`, lvl:'info'}); } }
+  if (n.t != null && n.t >= 30) out.push({em:'☀️', short:'Hitze', text:`Hitze: ${fmt(n.t, 1)} °C. Rollos auf der Sonnenseite schließen hält die Räume kühl.`, lvl:'warn', act:'close'});
+  return out;
+}
+function allRolloEntities(){
+  const items = [...state.items, ...Object.values(state.floorsData || {}).flatMap(d => d.items || [])];
+  return [...new Set(items.filter(i => (i.type === 'rollo' || i.type === 'bild') && i.entity?.startsWith('cover.')).map(i => i.entity))];
+}
+function renderWxHint(){
+  const h = wxHints(), el = $('#tbWxHint'); if (!el) return;
+  const top = h.find(x => x.lvl === 'alert') || h.find(x => x.lvl === 'warn') || h[0];
+  const txt = top ? `${top.em} ${top.short}` : '';
+  if (el.textContent !== txt) el.textContent = txt;
+  el.className = 'wxh' + (top ? ' ' + top.lvl : '');
+  $('#tbWx').setAttribute('aria-label', `Wetter öffnen${top ? '. Hinweis: ' + top.short : ''}`);
+}
+function wxPanelBody(){
+  const n = wxNow(); if (!n.ws && n.t == null) return '<p class="note">Kein Wetterdienst gefunden. Richte z. B. „Meteorologisk institutt (Met.no)“ in Home Assistant ein.</p>';
+  const [em, txt] = WX[n.cond] || ['🌡️', ''];
+  const fact = (l, v) => v ? `<div><small>${l}</small><b>${v}</b></div>` : '';
+  const sun = HASS?.states['sun.sun']?.attributes || {}, hm = iso => iso ? new Date(iso).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : '';
+  const hints = wxHints();
+  const hours = (wxHourly || []).filter(h => Date.parse(h.datetime) > Date.now() - 30 * 60e3).slice(0, 12);
+  const days = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5), today = new Date().toDateString();
+  return `<div class="wp-now"><span class="em" aria-hidden="true">${em}</span><div><b>${fmtT(n.t)}</b><small>${esc(txt)}${n.feels != null ? ` · gefühlt ${r0(n.feels)} °C` : ''} · ${esc(n.src)}</small></div></div>
+    ${hints.map(h => `<div class="wp-hint ${h.lvl}"><span class="em" aria-hidden="true">${h.em}</span><span>${esc(h.text)}</span>${h.act && allRolloEntities().length ? `<button class="btn" data-act="wx-rollos" data-dir="${h.act}">${h.act === 'open' ? '▲ Rollos hoch' : '▼ Rollos runter'}</button>` : ''}</div>`).join('')}
+    <div class="wp-facts">${fact('Luftfeuchte', n.hum != null ? fmt(n.hum, 0) + ' %' : '')}${fact('Wind', n.wind != null ? `${fmt(n.wind, 0)} ${esc(n.wUnit)}${n.dir ? ' ' + n.dir : ''}` : '')}${fact('Böen', n.gust != null ? `${fmt(n.gust, 0)} ${esc(n.wUnit)}` : '')}${fact('Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${esc(n.pUnit)}` : '')}${fact('Sonnenaufgang', hm(sun.next_rising))}${fact('Sonnenuntergang', hm(sun.next_setting))}</div>
+    ${hours.length ? `<span class="lbl">Die nächsten Stunden</span><div class="wp-hours">${hours.map(h => { const d = new Date(h.datetime), pp = numOr(h.precipitation_probability);
+      return `<div><span class="h">${d.getHours()} Uhr</span><span class="em" aria-hidden="true">${(WX[h.condition] || ['🌡️'])[0]}</span><b>${numOr(h.temperature) == null ? '–' : r0(+h.temperature) + '°'}</b><span class="pr">${pp ? '💧' + fmt(pp, 0) + '%' : ''}</span></div>`; }).join('')}</div>` : ''}
+    ${days.length ? `<span class="lbl">Nächste Tage</span><div class="wp-days">${days.map(f => { const d = new Date(f.datetime), hi = numOr(f.temperature), lo = numOr(f.templow), pp = numOr(f.precipitation_probability);
+      return `<div><span class="d">${d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '')}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span><b>${hi == null ? '–' : r0(hi) + '°'}</b> <span class="lo">${lo == null ? '' : r0(lo) + '°'}</span>${pp ? `<br><span style="color:#2f7bd8;font-size:10px">💧${fmt(pp, 0)}%</span>` : ''}</div>`; }).join('')}</div>` : ''}`;
+}
+function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>`; }
+setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wxpanel' && $('#wpBody')){ const h = wxPanelBody(); if ($('#wpBody').innerHTML !== h) $('#wpBody').innerHTML = h; } }, 3000);
+setTimeout(renderWxHint, 2500);
+
+/* ---------- Wetter im Hintergrund: Schnee, Regen, Nebel ---------- */
+var fxG = new THREE.Group(); scene.add(fxG);
+var fxKind = null, fxPts = null, fxVel = null, fxBox = null, lastFx = 0;
+function wxFxKind(){
+  if (!useMode) return null;
+  const c = weatherState()?.state || '';
+  return /snow|hail/.test(c) ? 'snow' : /rain|pouring|lightning-rainy/.test(c) ? 'rain' : c === 'fog' ? 'fog' : null;
+}
+function applyWeatherFx(force){
+  const k = wxFxKind();
+  if (!fxG || (!force && k === fxKind)) return;
+  fxKind = k;
+  while (fxG.children.length){ const o = fxG.children.pop(); o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }
+  fxPts = null;
+  if (scene.fog && envFogBase){ scene.fog.near = envFogBase.near; scene.fog.far = envFogBase.far; scene.fog.color.copy(envFogBase.color); }
+  if (k === 'fog' && scene.fog){ scene.fog.near = fitDist * 0.9; scene.fog.far = fitDist * 2.2; scene.fog.color.set(envMode === 'night' ? '#202833' : '#c9d1d6'); }
+  if (k === 'snow' || k === 'rain'){
+    const [a, b, c, d] = planRect(), M = 14; fxBox = [a - M, b - M, c + M, d + M, 7];
+    const N = k === 'snow' ? 1400 : 900, pos = new Float32Array(N * (k === 'rain' ? 6 : 3)); fxVel = new Float32Array(N);
+    for (let i = 0; i < N; i++){
+      const x = fxBox[0] + Math.random() * (fxBox[2] - fxBox[0]), y = Math.random() * fxBox[4], z = fxBox[1] + Math.random() * (fxBox[3] - fxBox[1]);
+      fxVel[i] = k === 'snow' ? 0.4 + Math.random() * 0.5 : 8 + Math.random() * 4;
+      if (k === 'snow') pos.set([x, y, z], i * 3); else pos.set([x, y, z, x + 0.03, y + 0.35, z], i * 6);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    if (k === 'snow'){
+      const dot = canvasTex(64, (cx, n) => { const gr = cx.createRadialGradient(n/2, n/2, 0, n/2, n/2, n/2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, n, n); });
+      fxPts = new THREE.Points(g, new THREE.PointsMaterial({size:0.3, map:dot, transparent:true, opacity:1, depthWrite:false, color:'#ffffff'}));
+    } else fxPts = new THREE.LineSegments(g, new THREE.LineBasicMaterial({color:envMode === 'night' ? '#8fa3bd' : '#a9bdd6', transparent:true, opacity:0.55, depthWrite:false}));
+    fxPts.renderOrder = 6; fxPts.frustumCulled = false; fxG.add(fxPts);
+  }
+  invalidate();
+}
+function moveWeatherFx(dt){
+  if (!fxPts) return;
+  const p = fxPts.geometry.attributes.position.array, rain = fxKind === 'rain', st = rain ? 6 : 3, n = fxVel.length, tt = performance.now() / 1000;
+  for (let i = 0; i < n; i++){
+    const o = i * st, dy = fxVel[i] * dt;
+    p[o + 1] -= dy; if (rain) p[o + 4] -= dy;
+    if (!rain){ p[o] += Math.sin(tt + i) * 0.15 * dt; }
+    if (p[o + 1] < 0){ const x = fxBox[0] + Math.random() * (fxBox[2] - fxBox[0]), z = fxBox[1] + Math.random() * (fxBox[3] - fxBox[1]), y = fxBox[4];
+      if (rain) p.set([x, y, z, x + 0.03, y + 0.35, z], o); else p.set([x, y, z], o); }
+  }
+  fxPts.geometry.attributes.position.needsUpdate = true;
+}
+
 
 /* ---------- Staubsauger (vacuum.*) ---------- */
 const VAC_ST = {cleaning:'saugt', docked:'in der Station', idle:'bereit', paused:'pausiert', returning:'fährt zur Station', error:'Fehler', unavailable:'nicht erreichbar', unknown:'unbekannt'};
@@ -3170,7 +3317,7 @@ function updateSyncInfo(){ const el = $('#syncInfo'); if (el) el.textContent = s
 document.addEventListener('visibilitychange', () => { if (!document.hidden && syncChecked && !wdrag && !drag) pullSync(); });
 setInterval(() => { if (syncChecked && !wdrag && !drag && !document.hidden) pullSync(); }, 120e3);
 
-$('#tbWx').onclick = () => { wxOpen = !wxOpen; renderWeather(true); layoutWidgets(); };
+$('#tbWx').onclick = () => select(sel?.kind === 'wxpanel' ? null : {kind:'wxpanel'});
 $('#tbWaste').onclick = () => $('#waste').onclick();
 $('#waste').onclick = () => { if (sel?.kind === 'waste') return select(null); wasteMonth = monthStart(new Date()); refreshWaste(false); select({kind:'waste'}); };
 setInterval(() => refreshWaste(false), 60e3);
@@ -3470,6 +3617,7 @@ function frame(t){
   requestAnimationFrame(frame);
   if (document.hidden) return;
   if (ctl().update()) dirty = true;               // Nachlaufen beim Drehen/Zoomen
+  if (fxPts && !reduceMotion && t - lastFx > 66){ moveWeatherFx(Math.min(0.2, (t - lastFx) / 1000)); lastFx = t; dirty = true; }
   if (envMode === 'night' && clouds.length && !reduceMotion && t - lastCloud > 150){ moveClouds(Math.min(0.5, (t - lastCloud) / 1000)); lastCloud = t; dirty = true; }
   if (dirty || t - lastUi > 500){ updateRollos(); lastUi = t; }
   if (dirty || t - lastFull > 1000){
