@@ -196,6 +196,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 @media (max-width:380px){.ks-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ks-ax{font-size:9px;fill:var(--muted)}
 .ks-big{font-family:var(--f-display);font-weight:700;fill:var(--fg)}
+.app.use .rl.fok .ic{background:#fff;color:#2f7bd8;border-radius:50%}
+.app.use .rl.fdry .ic{background:#f0a01a;border-radius:50%}
+.app.use .rl.fhum .ic{background:#2f7bd8;border-radius:50%}
+.app.use .rl.fwet .ic{background:#1f5fd0;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 12px 5px rgba(47,123,216,.9);animation:lampblink 1.6s ease-in-out infinite}
+.fh-scale{position:relative;height:14px;border-radius:999px;background:linear-gradient(90deg,#f0a01a 0%,#f0c14a 25%,#58c27d 35%,#58c27d 60%,#5aa0e6 65%,#2f7bd8 75%,#1f4fb0 100%)}
+.fh-scale i{position:absolute;top:-4px;width:4px;height:22px;border-radius:2px;background:var(--fg);box-shadow:0 0 0 2px var(--panel);transform:translateX(-50%)}
+.fh-ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}
 .app.use .rl.mok .ic{background:#1fb85a;border-radius:50%}
 .app.use .rl.malarm .ic{background:#e23b2a;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 12px 5px rgba(226,59,42,.9);animation:lampblink 1s ease-in-out infinite}
 .app.use .rl.mopen .ic{background:#f0a01a;border-radius:50%}
@@ -484,6 +491,7 @@ const T = {
   pflanze: {name:'Pflanze',        w:0.5, d:0.5,  color:'#4f8a4c', icon:'<circle cx="20" cy="15" r="10"/><path class="a" d="M20 7v16M13 12l7 4 7-4"/>'},
   lampe:   {name:'Stehlampe',      w:0.4, d:0.4,  color:'#e9d8b4', icon:'<circle cx="20" cy="15" r="9"/><circle class="a" cx="20" cy="15" r="3"/>'},
   kessel:  {name:'Heizkessel',     w:0.6, d:0.6,  color:'#c8442c', icon:'<rect x="12" y="5" width="16" height="21" rx="2"/><path class="a" d="M20 21c-3 0-4-2.2-4-4 0-2.5 2.5-3.5 2.5-6 1.8 1.2 3.5 3.3 3.5 5.5 0 .8-.2 1.6-.6 2.2.9-.3 1.6-1 1.6-2 1 1 1 2.3 1 2.8 0 1-.8 1.5-4 1.5z"/>'},
+  feuchte: {name:'Luftfeuchte',    w:0.3, d:0.3,  color:'#2f7bd8', icon:'<path d="M20 4c4 6 8 10 8 15a8 8 0 0 1-16 0c0-5 4-9 8-15z"/><path class="a" d="M16 19a4 4 0 0 0 4 4"/>'},
   melder:  {name:'Melder',         w:0.3, d:0.3,  color:'#f1f1ee', icon:'<circle cx="20" cy="15" r="10"/><circle class="a" cx="20" cy="15" r="3"/><path class="a" d="M14 9l12 12"/>'},
   label:   {name:'Beschriftung',   w:0.6, d:0.3,  color:'#ffffff', icon:'<path d="M8 22V8h24v14z"/><path class="a" d="M13 13h14M13 17h9"/>'},
   calpt:   {name:'Sauger steht hier', w:0.24, d:0.24, color:'#d63b2f', icon:''},
@@ -529,10 +537,20 @@ function save(){
   catch(e){ if(!saveWarned){ toast('Speicher voll: große Bilder werden nicht dauerhaft gespeichert.'); saveWarned = true; } }
 }
 let state = load() || sample();
-const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label','kessel'];
+const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label','kessel','feuchte'];
 state.items = state.items.filter(i => PIN_TYPES.includes(i.type));
 function migrateKessel(items){ for (const i of items || []) if (i.type === 'heizung' && /hdg.*kesseltemperatur/i.test(i.entity || '')){ i.type = 'kessel'; i.color = '#c8442c'; } }
-migrateKessel(state.items); for (const d of Object.values(state.floorsData || {})) migrateKessel(d.items);   // Möbel entfernt, Bild-Symbole bleiben
+migrateKessel(state.items); for (const d of Object.values(state.floorsData || {})) migrateKessel(d.items);
+// Keller: Luftfeuchte aus der alten UG-Ansicht nachrüsten (einmalig)
+function addKellerFeuchte(d){
+  if (!d?.plan || state.feuchteAddedUG || (d.items || []).some(i => i.type === 'feuchte')) return;
+  const p = d.plan, W = p.width, H = p.width / p.aspect;
+  d.items.push({id:uid(), type:'feuchte', entity:'sensor.temperatur_keller_luftfeuchtigkeit', rot:0, color:'#2f7bd8',
+    x:Math.round(((p.x ?? 0) - W/2 + 0.335 * W) * 100) / 100, z:Math.round(((p.z ?? 0) - H/2 + 0.63 * H) * 100) / 100});
+  state.feuchteAddedUG = true;
+}
+if (state.floor === 'ug') addKellerFeuchte({plan:state.plan, items:state.items});
+else if (state.floorsData?.ug) addKellerFeuchte(state.floorsData.ug);   // Möbel entfernt, Bild-Symbole bleiben
 
 /* ---------- Three.js Grundgerüst ---------- */
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
@@ -667,6 +685,7 @@ const BUILD = {
     sh.geometry = new THREE.CylinderGeometry(0.12,0.22,0.3,28,1,true); g.add(sh);
     const pl = new THREE.PointLight(0xffd9a0, 1.2, 4, 2); pl.position.set(0,1.5,0); g.add(pl); },
   kessel(g,it){ g.add(box(0.6,1.4,0.6,mat('#e9e6df'),0,0.7,0)); g.add(box(0.5,0.25,0.02,mat(it.color),0,1.1,0.31)); },
+  feuchte(g,it){ g.add(cyl(0.1,0.1,0.05,mat('#f1f1ee'),0,0.03,0,20)); g.add(cyl(0.04,0.04,0.02,mat(it.color),0,0.065,0,12)); },
   melder(g,it){ g.add(cyl(0.13,0.13,0.05,mat(it.color),0,0.03,0,24)); g.add(cyl(0.04,0.04,0.02,mat('#d63b2f'),0,0.065,0,12)); },
   label(g,it){ g.add(box(0.5,0.02,0.18,mat('#2b3136'),0,0.01,0)); },
   calpt(g,it){ const m = new THREE.Mesh(new THREE.ConeGeometry(0.12,0.35,20), mat('#d63b2f')); m.rotation.x = Math.PI; m.position.y = 0.2; g.add(m); },
@@ -886,8 +905,9 @@ function findRoom(id){ return state.rooms.find(r => r.id === id); }
 function select(s){ invalidate();
   if (sel?.kind === 'camera' && !(s?.kind === 'camera' && s.slot === sel.slot)) stopLive();
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'kessel') s = {kind:'kessel', id:s.id};
+  if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'feuchte') s = {kind:'feuchte', id:s.id};
   // Diagramm-Rückseite nur innerhalb desselben Felds behalten
-  if (!(s && sel && s.kind === sel.kind && (s.kind === 'energy' || s.kind === 'kessel'))) enChart = null;
+  if (!(s && sel && s.kind === sel.kind && ['energy', 'kessel', 'feuchte'].includes(s.kind))) enChart = null;
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -1021,6 +1041,9 @@ function renderInspector(){
       html += `<div class="field"><span class="lbl">Breite</span><input id="picW" type="range" min="0.3" max="2.4" step="0.05" value="${it.w}"></div>
         <div class="row"><button class="btn" data-act="pic">Anderes Bild wählen</button></div>
         <div class="field"><span class="lbl">Rahmen</span>${swatches(['#2b2b2b','#f4f2ee','#b98b5e','#c9a24a'], it.color, 'color')}</div>`;
+    } else if (it.type === 'feuchte'){
+      const list = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('sensor.') && (x.attributes.device_class === 'humidity' || (String(x.attributes.unit_of_measurement) === '%' && /feucht|humid/i.test(x.entity_id + (x.attributes.friendly_name || ''))))).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
+      html += `<div class="field"><label class="lbl" for="feuchteEnt">Feuchtesensor</label><select id="feuchteEnt"><option value="">– nicht zugeordnet –</option>${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === it.entity ? ' selected' : ''}>${esc(x.attributes.friendly_name || x.entity_id)} · ${esc(fmtState(x))}</option>`).join('')}</select></div>`;
     } else if (it.type === 'melder'){
       const list = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('binary_sensor.')).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
       html += `<div class="field"><label class="lbl" for="melderEnt">Sensor (Rauch, Fenster, Tür, Wasser …)</label><select id="melderEnt"><option value="">– nicht zugeordnet –</option>${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === it.entity ? ' selected' : ''}>${esc(x.attributes.friendly_name || x.entity_id)} (${esc(x.entity_id)})</option>`).join('')}</select></div>`;
@@ -1070,6 +1093,8 @@ function renderInspector(){
     html = healthHtml();
   } else if (sel.kind === 'camera'){
     html = camPanelHtml(sel.slot);
+  } else if (sel.kind === 'feuchte'){
+    html = feuchtePanelHtml(findItem(sel.id));
   } else if (sel.kind === 'kessel'){
     html = kesselPanelHtml(findItem(sel.id));
   } else if (sel.kind === 'energy'){
@@ -1102,7 +1127,7 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', sel.kind === 'waste' || sel.kind === 'energy' || sel.kind === 'kessel');
+  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte'].includes(sel.kind));
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -1203,6 +1228,7 @@ insp.addEventListener('input', e => {
 let rolloSliding = false;
 insp.addEventListener('change', e => {
   if (e.target.id === 'vacFan'){ vacCmd('set_fan_speed', {fan_speed:e.target.value}); toast(`Saugstärke: ${e.target.value}`); return; }
+  if (e.target.id === 'feuchteEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'melderEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'saugEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'vacEnt'){ state.vacuum = e.target.value; save(); renderVac(); select({kind:'vacuum'}); return; }
@@ -1556,7 +1582,7 @@ $('#filePic').onchange = async e => {
 /* ---------- Katalog ---------- */
 const catalog = $('#catalog');
 catalog.innerHTML = Object.entries(T).filter(([k]) => PIN_TYPES.includes(k)).map(([k,t]) => `<button type="button" class="cat" data-type="${k}">
-  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : k==='sauger' ? 'Ladestation' : k==='melder' ? 'Rauch, Fenster …' : k==='label' ? 'Raumname' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
+  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : k==='sauger' ? 'Ladestation' : k==='melder' ? 'Rauch, Fenster …' : k==='feuchte' ? 'Feuchtesensor' : k==='label' ? 'Raumname' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
 catalog.addEventListener('click', e => {
   const b = e.target.closest('.cat'); if (!b) return;
   const type = b.dataset.type;
@@ -2394,6 +2420,49 @@ setInterval(() => {
   const h = kesselBody(it); if ($('#ksBody').innerHTML !== h) $('#ksBody').innerHTML = h;
 }, 3000);
 
+/* ---------- Luftfeuchte ---------- */
+function feuchteTemp(id){
+  const viaDev = deviceTempSensor(id); if (viaDev) return viaDev;
+  const guess = [id.replace(/luftfeuchtigkeit|feuchtigkeit|feuchte|humidity/i, 'temperatur'), id.replace(/luftfeuchtigkeit|feuchtigkeit|feuchte|humidity/i, 'temperature')];
+  return guess.map(g => HASS?.states[g]).find(x => x && numOr(x.state) != null) || null;
+}
+function dewPoint(t, rh){ if (t == null || rh == null || rh <= 0) return null; const a = 17.62, b = 243.12, g = Math.log(rh / 100) + a * t / (b + t); return b * g / (a - g); }
+function feuchteInfo(it){
+  const st = HASS && it.entity ? HASS.states[it.entity] : null;
+  if (!st || st.state === 'unavailable') return {cls:'off', text:it.entity ? 'offline' : 'nicht zugeordnet', rh:null};
+  const rh = numOr(st.state); if (rh == null) return {cls:'off', text:'kein Wert', rh:null};
+  const ts = feuchteTemp(it.entity), t = ts ? +ts.state : null;
+  const [cls, rating] = rh < 30 ? ['fdry', 'sehr trocken'] : rh < 40 ? ['fdry', 'trocken'] : rh <= 60 ? ['fok', 'angenehm'] : rh <= 70 ? ['fhum', 'feucht – lüften'] : ['fwet', 'zu feucht – Schimmelgefahr'];
+  return {cls, rh, t, tsId:ts?.entity_id, dew:dewPoint(t, rh), rating, name:st.attributes.friendly_name || it.entity, text:`${fmt(rh, 0)} %`};
+}
+function feuchteBody(it){
+  const f = feuchteInfo(it);
+  if (f.rh == null) return `<p class="note">${esc(f.text)}</p>`;
+  const tip = f.cls === 'fwet' ? 'Lüften oder Entfeuchter einschalten. Über 70 % kann sich Schimmel bilden, besonders an kalten Wänden im Keller.'
+    : f.cls === 'fhum' ? 'Leicht erhöht. Kurz stoßlüften hilft – im Winter am besten, wenn es draußen kalt und trocken ist.'
+    : f.cls === 'fdry' ? 'Sehr trockene Luft. Weniger heizen, Wäsche im Raum trocknen oder einen Luftbefeuchter nutzen.' : 'Ideal sind 40–60 %.';
+  return `<div class="temps">
+      <div data-act="en-chart" data-ids="${esc(it.entity)}" data-title="Luftfeuchte" style="cursor:pointer"><span class="lbl">Luftfeuchte</span><b>${fmt(f.rh, 0)} %</b></div>
+      <div${f.tsId ? ` data-act="en-chart" data-ids="${esc(f.tsId)}" data-title="Temperatur" style="cursor:pointer"` : ''}><span class="lbl">Temperatur</span><b>${f.t == null ? '–' : fmt(f.t, 1) + ' °C'}</b></div></div>
+    <div class="fh-scale" aria-hidden="true"><i style="left:${Math.max(0, Math.min(100, f.rh))}%"></i></div>
+    <div class="fh-ticks"><span>0</span><span>40</span><span>60</span><span>70</span><span>100 %</span></div>
+    <p><b>${esc(f.rating[0].toUpperCase() + f.rating.slice(1))}</b>${f.dew != null ? ` · Taupunkt ${fmt(f.dew, 1)} °C` : ''}</p>
+    <p class="note">${esc(tip)}${f.dew != null ? ' Wände, die kälter als der Taupunkt sind, werden feucht.' : ''}</p>
+    <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>`;
+}
+function feuchtePanelHtml(it){
+  if (!it) return '';
+  const f = feuchteInfo(it);
+  return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
+    <div class="face front"><div class="ih"><h2>💧 ${esc(f.name || 'Luftfeuchte')}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="fhBody">${feuchteBody(it)}</div></div>
+    <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div></div>`;
+}
+setInterval(() => {
+  if (sel?.kind !== 'feuchte' || enChart || !$('#fhBody')) return;
+  const it = findItem(sel.id); if (!it) return;
+  const h = feuchteBody(it); if ($('#fhBody').innerHTML !== h) $('#fhBody').innerHTML = h;
+}, 3000);
+
 /* ---------- Etagen: UG / EG ---------- */
 const STOREYS = ['ug', 'eg'];
 const FLOOR_KEYS = ['plan', 'items', 'rooms', 'vacuum'];
@@ -2402,6 +2471,7 @@ const UG_SEED = {img:'/local/ug_haus.png', width:12, vacuum:'vacuum.keller', ite
   {type:'rollo', entity:'cover.ug_bad', l:31, t:22}, {type:'rollo', entity:'cover.ug_flugel', l:71, t:17}, {type:'rollo', entity:'cover.ug_schrankraum', l:94.5, t:44},
   {type:'heizung', entity:'climate.ug_schlafzimmer', l:72, t:37}, {type:'heizung', entity:'climate.hk_kg_schrankraum', l:81, t:47.5},
   {type:'heizung', entity:'sensor.temperatur_keller_temperatur', l:30.5, t:55.5},
+  {type:'feuchte', entity:'sensor.temperatur_keller_luftfeuchtigkeit', l:33.5, t:63},
   {type:'kessel', entity:'sensor.keller_hdg_boiler_192_168_1_66_kesseltemperatur_ist', l:12.7, t:44},
   {type:'melder', entity:'binary_sensor.ug_heizraum_rauchmelder', l:19.5, t:31},
   {type:'sauger', entity:'vacuum.keller', l:83, t:83},
@@ -2416,9 +2486,10 @@ async function seedUG(){
   if (!a) toast('Kellerbild /local/ug_haus.png nicht gefunden. Lade es über Zahnrad → Grundriss-Bild hoch.');
   const aspect = a || 1.5, W = UG_SEED.width, H = W / aspect;
   const plan = a ? {img:UG_SEED.img, aspect, width:W, opacity:1, x:0, z:0} : null;
-  const colors = {rollo:'#d9dcdf', heizung:'#f1f1ee', sauger:'#3a3f44', melder:'#f1f1ee', label:'#ffffff', kessel:'#c8442c'};
+  const colors = {rollo:'#d9dcdf', heizung:'#f1f1ee', sauger:'#3a3f44', melder:'#f1f1ee', label:'#ffffff', kessel:'#c8442c', feuchte:'#2f7bd8'};
   const items = UG_SEED.items.map(s => ({id:uid(), type:s.type, entity:s.entity, name:s.name, rot:0, color:colors[s.type],
     x:Math.round((-W/2 + s.l / 100 * W) * 100) / 100, z:Math.round((-H/2 + s.t / 100 * H) * 100) / 100}));
+  state.feuchteAddedUG = true;
   return {plan, items, rooms:[], vacuum:UG_SEED.vacuum};
 }
 let floorBusy = false;
@@ -2458,6 +2529,7 @@ function updateFloorDots(){
       for (const it of d.items || []){ const st = it.entity && HASS.states[it.entity]; if (!st) continue;
         if (st.state === 'unavailable'){ attn = true; why.push('nicht erreichbar'); }
         if (it.type === 'melder' && melderInfo(it).cls === 'alarm'){ attn = true; why.push('Alarm'); }
+        if (it.type === 'feuchte' && feuchteInfo(it).cls === 'fwet'){ attn = true; why.push('zu feucht'); }
         if (it.type === 'kessel'){ const ki = kesselInfo(it); if (ki.err){ attn = true; why.push('Kesselstörung'); } else if (ki.nachlegen){ attn = true; why.push('Holz nachlegen'); } }
         if (['opening', 'closing'].includes(st.state)){ attn = true; why.push('Rollo fährt'); } }
       const v = d.vacuum && HASS.states[d.vacuum]; if (v && ['cleaning', 'returning', 'error'].includes(v.state)){ attn = true; why.push('Sauger ' + (VAC_ST[v.state] || v.state)); }
@@ -2483,7 +2555,7 @@ function usedEntities(){
   const allItems = [...state.items.map(i => [i, (state.floor || 'eg').toUpperCase()]), ...Object.entries(state.floorsData || {}).flatMap(([f, d]) => (d.items || []).map(i => [i, f.toUpperCase()]))];
   for (const [it, fl] of allItems){
     if (!it.entity) continue;
-    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
+    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'feuchte' ? 'Luftfeuchte' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
   }
   for (const d of Object.values(state.floorsData || {})) if (d.vacuum) add(d.vacuum, 'Staubsauger');
   for (const id of state.healthExtra || []) add(id, 'Zusätzlich überwacht');
@@ -2530,6 +2602,7 @@ function checkHealth(){
   }
   if (hass){
     const allIt = [...state.items, ...Object.values(state.floorsData || {}).flatMap(d => d.items || [])];
+    for (const it of allIt) if (it.type === 'feuchte'){ const fi = feuchteInfo(it); if (fi.cls === 'fwet') probs.push({warn:true, title:`💧 ${fi.name}: ${fi.text} – zu feucht`, detail:'Schimmelgefahr · lüften oder entfeuchten'}); }
     for (const it of allIt) if (it.type === 'kessel'){ const ki = kesselInfo(it); if (ki.err) probs.unshift({title:`🔥 Heizkessel: Störung`, detail:`Anlage: ${ki.anlage || '–'} · Kessel: ${ki.status || '–'}`}); else if (ki.nachlegen) probs.push({warn:true, title:'🪵 Heizkessel: Holz nachlegen', detail:`Nachlegebedarf · ${ks(it, 'kessel_nachlegebedarf')?.state ?? ''}`}); }
     for (const it of allIt) if (it.type === 'melder' && melderInfo(it).cls === 'alarm'){
       const st = hass.states[it.entity];
@@ -3197,6 +3270,20 @@ function updateRollos(){
       const t = it.name || 'Raum'; if (el.lastChild.textContent !== t) el.lastChild.textContent = t;
       tmpV.set(it.x, 0.1, it.z).project(cam());
       placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1, fixed:true});
+      continue;
+    }
+    if (it.type === 'feuchte'){
+      const fi = feuchteInfo(it);
+      if (!el._f){ el._f = 1; el.querySelector('.ic').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3c3 4.6 6 7.6 6 11.3a6 6 0 0 1-12 0C6 10.6 9 7.6 12 3z" fill="currentColor" stroke="none"/></svg>'; }
+      const txt = useMode ? fi.text : `${fi.name || 'Luftfeuchte'} · ${fi.text}`;
+      if (el.lastChild.textContent !== txt) el.lastChild.textContent = txt;
+      for (const c of ['fok', 'fdry', 'fhum', 'fwet']) el.classList.toggle(c, c === fi.cls);
+      el.classList.toggle('off', fi.cls === 'off');
+      el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
+      updateGlow(it, useMode && fi.cls === 'fwet' ? 0x2f7bd8 : null);
+      tmpV.set(it.x, 0.1, it.z).project(cam());
+      el.setAttribute('aria-label', `Luftfeuchte ${fi.text}${fi.rating ? ', ' + fi.rating : ''}`);
+      placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
       continue;
     }
     if (it.type === 'kessel'){
