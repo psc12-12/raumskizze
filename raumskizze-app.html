@@ -3074,14 +3074,16 @@ const LOD_DETAIL = 1.6;   // ab diesem Zoom erscheinen die einzelnen Geräte
 function updateRollos(){
   HASS = readHass();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set(), placed = [];
-  const overview = useMode && mode === '3d' && zoomLevel() < LOD_DETAIL, groups = new Map();
+  // Zusammenfassen nur bei vielen Symbolen auf der Etage
+  const pinCount = state.items.filter(i => PIN_TYPES.includes(i.type) && i.type !== 'label').length;
+  const overview = useMode && mode === '3d' && zoomLevel() < LOD_DETAIL && pinCount > 12, groups = new Map();
   for (const g of itemsG.children){
     const it = findItem(g.userData.id); if (!it || !(PIN_TYPES.includes(it.type) || it.type === 'calpt')) continue;
     seen.add(it.id);
     const isHeat = it.type === 'heizung', isVac = it.type === 'sauger';
     const pos = isHeat || isVac ? 0 : rolloPos(it);
     if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; invalidate(); }
-    if (overview && !isVac && it.type !== 'calpt' && it.type !== 'label'){
+    if (overview && !isVac && !['calpt', 'label', 'kessel', 'melder'].includes(it.type)){
       const ar = itemArea(it);
       if (ar){ seen.delete(it.id); const gr = groups.get(ar.id) || {name:ar.name, items:[]}; gr.items.push(it); groups.set(ar.id, gr); continue; }
     }
