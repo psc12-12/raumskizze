@@ -180,6 +180,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .wp-hint.warn{background:var(--warn-soft);border-color:var(--warn)}.wp-hint.alert{background:#fbd8d4;border-color:#e2766b;color:#7a1a12}
 .wp-hint .em{font-size:20px}.wp-hint span:nth-child(2){flex:1;min-width:0}
 .wp-days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.wp-src summary{cursor:pointer;color:var(--muted);font-size:12.5px;padding:4px 0}.wp-src[open] summary{margin-bottom:6px}
 .wp-days .d{font-size:10px;color:var(--muted);text-transform:uppercase;font-weight:600}.wp-days .em{font-size:18px;display:block}.wp-days .lo{color:var(--muted)}
 .topbar.open .tb .chev{transform:rotate(180deg)}
 .topbar #tbWaste{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
@@ -1131,8 +1132,7 @@ function renderInspector(){
     html += HASS
       ? `<div class="field"><label class="lbl" for="wxEnt">Wettervorhersage aus</label>
           <select id="wxEnt"><option value="">automatisch (${esc(wl[0]?.attributes.friendly_name || 'keine gefunden')})</option>${wl.map(x => opt(x, cur.entity)).join('')}</select></div>
-        <div class="field"><label class="lbl" for="wxOut">Außentemperatur aus</label>
-          <select id="wxOut"><option value="">automatisch: ${esc(autoOutdoor() ? (HASS.states[autoOutdoor()].attributes.friendly_name || autoOutdoor()) : 'kein Außenfühler erkannt')}</option><option value="weather"${cur.outdoor==='weather'?' selected':''}>Wetterdienst</option>${tl.map(x => opt(x, cur.outdoor)).join('')}</select></div>
+        ${wxSourceSelects('wx')}
         <div class="temps"><div><span class="lbl">Außen jetzt</span><b id="wxNowVal">–</b></div><div><span class="lbl">Quelle</span><small id="wxNowSrc" class="note">–</small></div></div>
         <p class="note">Automatisch wird ein Temperatursensor mit „Außen“, „Outdoor“, „Garten“, „Terrasse“ oder „Balkon“ im Namen verwendet. Wird deiner nicht erkannt, wähle ihn hier aus.</p>
         <div class="field"><span class="lbl">Speichern in Home Assistant</span><p class="note">Plan, Bilder, Zuordnungen und Kacheln werden in Home Assistant gespeichert und erscheinen auf allen Geräten mit deinem Benutzer. Status: <b id="syncInfo">${esc(syncStatus)}</b></p>
@@ -1258,10 +1258,13 @@ insp.addEventListener('change', e => {
   if (e.target.id === 'melderEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'saugEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'vacEnt'){ state.vacuum = e.target.value; save(); renderVac(); select({kind:'vacuum'}); return; }
-  if (e.target.id === 'wxEnt' || e.target.id === 'wxOut'){
-    state.weather = {...(state.weather || {}), [e.target.id === 'wxEnt' ? 'entity' : 'outdoor']: e.target.value || undefined};
-    save(); renderWeather(true);
-    toast(e.target.id === 'wxOut' ? `Außentemperatur kommt jetzt von: ${$('#wxNowSrc')?.textContent || 'Wetterdienst'}` : 'Wetterdienst geändert.');
+  if (['wxEnt', 'wxOut', 'wpOut', 'wxHum', 'wpHum'].includes(e.target.id)){
+    const k = e.target.id === 'wxEnt' ? 'entity' : /Out$/.test(e.target.id) ? 'outdoor' : 'hum';
+    state.weather = {...(state.weather || {}), [k]: e.target.value || undefined};
+    save(); renderWeather(true); renderWxHint();
+    if ($('#wpBody')) $('#wpBody').innerHTML = wxPanelBody();
+    const o = e.target.selectedOptions[0]?.textContent.split(' · ')[0] || '';
+    toast(k === 'entity' ? 'Wetterdienst geändert.' : `${k === 'hum' ? 'Luftfeuchte' : 'Außentemperatur'} kommt jetzt von: ${o.replace(/^automatisch: /, '')}`);
     return;
   }
   const it = sel?.kind === 'item' && findItem(sel.id); if (!it) return;
@@ -1742,6 +1745,30 @@ function autoOutdoor(){
   c.sort((a,b) => (/au(ss|ß)en/i.test(b.attributes.friendly_name || b.entity_id) ? 1 : 0) - (/au(ss|ß)en/i.test(a.attributes.friendly_name || a.entity_id) ? 1 : 0));
   return c[0]?.entity_id || null;
 }
+// Außen-Luftfeuchte: zuerst ein Feuchtesensor am selben Gerät wie der Außenfühler, sonst nach Namen
+const isHumSensor = x => x.entity_id.startsWith('sensor.') && numOr(x.state) != null &&
+  (x.attributes.device_class === 'humidity' || (x.attributes.unit_of_measurement === '%' && /feucht|humid/i.test(x.entity_id + ' ' + (x.attributes.friendly_name || ''))));
+function autoOutdoorHum(){
+  if (!HASS) return null;
+  const hs = Object.values(HASS.states).filter(isHumSensor), t = outdoorId(), dev = t && HASS.entities?.[t]?.device_id;
+  if (dev){ const same = hs.find(x => HASS.entities?.[x.entity_id]?.device_id === dev); if (same) return same.entity_id; }
+  if (t){ const base = t.replace(/^sensor\./, '').replace(/_?(temperatur(e)?|temp)$/i, ''); const same = hs.find(x => x.entity_id.startsWith('sensor.' + base)); if (same && base.length > 3) return same.entity_id; }
+  const re = /au(ss|ß)en|outdoor|outside|exterior|draussen|draußen|terrasse|balkon|garten|nordseite|wetterstation/i, bad = /forecast|vorhersage|weather|openweather|met_no|accuweather/i;
+  return hs.find(x => (re.test(x.entity_id) || re.test(x.attributes.friendly_name || '')) && !bad.test(x.entity_id))?.entity_id || null;
+}
+function outdoorHumId(){ const o = state.weather?.hum; return o === 'weather' ? null : o || autoOutdoorHum(); }
+function outdoorHum(ws){ const id = outdoorHumId(), v = id && HASS?.states[id] ? numOr(HASS.states[id].state) : null; return v != null ? {v, src:'sensor', id} : {v:numOr(ws?.attributes.humidity), src:'weather'}; }
+function wxSourceSelects(pfx){
+  if (!HASS) return '';
+  const cur = state.weather || {}, nm = x => x.attributes.friendly_name || x.entity_id, byName = (a, b) => nm(a).localeCompare(nm(b), 'de');
+  const opt = (x, v) => `<option value="${esc(x.entity_id)}"${x.entity_id === v ? ' selected' : ''}>${esc(nm(x))}${numOr(x.state) != null ? ' · ' + esc(fmt(+x.state, 1) + ' ' + (x.attributes.unit_of_measurement || '')) : ''}</option>`;
+  const tl = Object.values(HASS.states).filter(isTempSensor).sort(byName), hl = Object.values(HASS.states).filter(isHumSensor).sort(byName);
+  const aT = autoOutdoor(), aH = autoOutdoorHum();
+  return `<div class="field"><label class="lbl" for="${pfx}Out">Außentemperatur aus</label>
+      <select id="${pfx}Out"><option value="">automatisch: ${esc(aT ? nm(HASS.states[aT]) : 'kein Außenfühler erkannt')}</option><option value="weather"${cur.outdoor === 'weather' ? ' selected' : ''}>Wetterdienst</option>${tl.map(x => opt(x, cur.outdoor)).join('')}</select></div>
+    <div class="field"><label class="lbl" for="${pfx}Hum">Luftfeuchte außen aus</label>
+      <select id="${pfx}Hum"><option value="">automatisch: ${esc(aH ? nm(HASS.states[aH]) : 'Wetterdienst (kein Sensor erkannt)')}</option><option value="weather"${cur.hum === 'weather' ? ' selected' : ''}>Wetterdienst</option>${hl.map(x => opt(x, cur.hum)).join('')}</select></div>`;
+}
 function outdoorId(){
   const o = state.weather?.outdoor;
   if (o === 'weather') return null;
@@ -1759,7 +1786,7 @@ function renderWeather(force){
   $('#tbWx').hidden = false;
   $('#wxNow').hidden = !wxOpen;
   const src = outS ? (outS.attributes.friendly_name || 'Außenfühler') : 'Wetterdienst';
-  const sig = JSON.stringify([t, src, ws?.state, ws?.attributes.humidity, wxForecast?.slice(0,5)]);
+  const sig = JSON.stringify([t, src, ws?.state, outdoorHum(ws).v, wxForecast?.slice(0,5)]);
   if (!force && sig === wxLast && !$('#wxNowVal')) { box.hidden = false; return; }
   wxLast = sig; box.hidden = false;
   const [em, txt] = WX[ws?.state] || ['🌡️', ''];
@@ -1771,7 +1798,7 @@ function renderWeather(force){
   if (nv) nv.textContent = fmtT(t, unit);
   if (ns) ns.textContent = outS ? `${src} (${outId})` : 'Wetterdienst';
   $('#wxNow').title = 'Quelle: ' + src;
-  const hum = numOr(ws?.attributes.humidity), wind = numOr(ws?.attributes.wind_speed);
+  const hum = outdoorHum(ws).v, wind = numOr(ws?.attributes.wind_speed);
   $('#wxC').innerHTML = [txt && esc(txt), hum != null && `Luftfeuchte ${fmt(hum,0)} %`, wind != null && `Wind ${fmt(wind,0)} ${esc(ws.attributes.wind_speed_unit || 'km/h')}`].filter(Boolean).join('<br>');
   const fcBox = $('#wxFc');
   const list = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5);
@@ -1796,13 +1823,13 @@ const COMPASS = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
 function wxNow(){
   const ws = weatherState(), outId = outdoorId(), outS = HASS && outId ? HASS.states[outId] : null, a = ws?.attributes || {};
   const t = outS ? numOr(outS.state) : numOr(a.temperature);
-  const hum = numOr(a.humidity), wind = numOr(a.wind_speed), gust = numOr(a.wind_gust_speed), bearing = numOr(a.wind_bearing);
+  const hh = outdoorHum(ws), hum = hh.v, wind = numOr(a.wind_speed), gust = numOr(a.wind_gust_speed), bearing = numOr(a.wind_bearing);
   const wUnit = a.wind_speed_unit || 'km/h', kmh = v => v == null ? null : wUnit === 'm/s' ? v * 3.6 : wUnit === 'mph' ? v * 1.609 : v;
   let feels = numOr(a.apparent_temperature);
   const wk = kmh(wind);
   if (feels == null && t != null && wk != null && t <= 10 && wk > 4.8) feels = 13.12 + 0.6215 * t - 11.37 * wk ** 0.16 + 0.3965 * t * wk ** 0.16;
   return {ws, t, hum, wind, gust, wk, gk:kmh(gust), wUnit, dir:bearing == null ? '' : COMPASS[Math.round(bearing / 45) % 8], feels, cond:ws?.state || '',
-          press:numOr(a.pressure), pUnit:a.pressure_unit || 'hPa', src:outS ? 'Außenfühler' : 'Wetterdienst'};
+          press:numOr(a.pressure), pUnit:a.pressure_unit || 'hPa', src:outS ? 'Außenfühler' : 'Wetterdienst', humSrc:hh.src};
 }
 function wxHints(){
   const n = wxNow(), out = []; if (!n.ws && n.t == null) return out;
@@ -1842,13 +1869,13 @@ function wxPanelBody(){
   const days = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5), today = new Date().toDateString();
   return `<div class="wp-now"><span class="em" aria-hidden="true">${em}</span><div><b>${fmtT(n.t)}</b><small>${esc(txt)}${n.feels != null ? ` · gefühlt ${r0(n.feels)} °C` : ''} · ${esc(n.src)}</small></div></div>
     ${hints.map(h => `<div class="wp-hint ${h.lvl}"><span class="em" aria-hidden="true">${h.em}</span><span>${esc(h.text)}</span>${h.act && allRolloEntities().length ? `<button class="btn" data-act="wx-rollos" data-dir="${h.act}">${h.act === 'open' ? '▲ Rollos hoch' : '▼ Rollos runter'}</button>` : ''}</div>`).join('')}
-    <div class="wp-facts">${fact('Luftfeuchte', n.hum != null ? fmt(n.hum, 0) + ' %' : '')}${fact('Wind', n.wind != null ? `${fmt(n.wind, 0)} ${esc(n.wUnit)}${n.dir ? ' ' + n.dir : ''}` : '')}${fact('Böen', n.gust != null ? `${fmt(n.gust, 0)} ${esc(n.wUnit)}` : '')}${fact('Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${esc(n.pUnit)}` : '')}${fact('Sonnenaufgang', hm(sun.next_rising))}${fact('Sonnenuntergang', hm(sun.next_setting))}</div>
+    <div class="wp-facts">${fact(n.humSrc === 'sensor' ? 'Luftfeuchte · Fühler' : 'Luftfeuchte', n.hum != null ? fmt(n.hum, 0) + ' %' : '')}${fact('Wind', n.wind != null ? `${fmt(n.wind, 0)} ${esc(n.wUnit)}${n.dir ? ' ' + n.dir : ''}` : '')}${fact('Böen', n.gust != null ? `${fmt(n.gust, 0)} ${esc(n.wUnit)}` : '')}${fact('Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${esc(n.pUnit)}` : '')}${fact('Sonnenaufgang', hm(sun.next_rising))}${fact('Sonnenuntergang', hm(sun.next_setting))}</div>
     ${hours.length ? `<span class="lbl">Die nächsten Stunden</span><div class="wp-hours">${hours.map(h => { const d = new Date(h.datetime), pp = numOr(h.precipitation_probability);
       return `<div><span class="h">${d.getHours()} Uhr</span><span class="em" aria-hidden="true">${(WX[h.condition] || ['🌡️'])[0]}</span><b>${numOr(h.temperature) == null ? '–' : r0(+h.temperature) + '°'}</b><span class="pr">${pp ? '💧' + fmt(pp, 0) + '%' : ''}</span></div>`; }).join('')}</div>` : ''}
     ${days.length ? `<span class="lbl">Nächste Tage</span><div class="wp-days">${days.map(f => { const d = new Date(f.datetime), hi = numOr(f.temperature), lo = numOr(f.templow), pp = numOr(f.precipitation_probability);
       return `<div><span class="d">${d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '')}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span><b>${hi == null ? '–' : r0(hi) + '°'}</b> <span class="lo">${lo == null ? '' : r0(lo) + '°'}</span>${pp ? `<br><span style="color:#2f7bd8;font-size:10px">💧${fmt(pp, 0)}%</span>` : ''}</div>`; }).join('')}</div>` : ''}`;
 }
-function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>`; }
+function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>${HASS ? `<details class="wp-src"><summary>Fühler auswählen</summary>${wxSourceSelects('wp')}</details>` : ''}`; }
 setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wxpanel' && $('#wpBody')){ const h = wxPanelBody(); if ($('#wpBody').innerHTML !== h) $('#wpBody').innerHTML = h; } }, 3000);
 setTimeout(renderWxHint, 2500);
 
