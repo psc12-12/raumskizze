@@ -385,7 +385,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .empty{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:15px;line-height:1.5;pointer-events:none}
 .empty p{max-width:30ch;margin:0}
-.toast{position:absolute;left:50%;top:52px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;max-width:calc(100% - 32px)}
+.toast.act{top:auto;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:12px;z-index:8;padding:6px 6px 6px 14px}
+.toast.act button{border:0;background:var(--accent);color:var(--accent-fg);font:inherit;font-weight:700;padding:7px 12px;border-radius:7px}
+.toast{z-index:8;position:absolute;left:50%;top:52px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;max-width:calc(100% - 32px)}
 </style>
 
 </head>
@@ -737,6 +739,21 @@ function coverCmd(it, service, data={}){
   const target = service === 'open_cover' ? 100 : service === 'close_cover' ? 0 : service === 'set_cover_position' ? data.position : null;
   if (target != null) demoPos.set(it.id, target);
   if (!HASS) toast('Vorschau: Im Home-Assistant-Dashboard fährt hier das echte Rollo.');
+}
+// Ein Tipp: offen -> zu, zu -> auf, fährt gerade -> Stopp. Mit Rückgängig.
+function rolloQuick(it){
+  const st = HASS.states[it.entity], name = st.attributes.friendly_name || 'Rollo';
+  if (st.state === 'unavailable'){ toast(`${name} ist nicht erreichbar.`); return; }
+  if (st.state === 'opening' || st.state === 'closing'){ coverCmd(it, 'stop_cover'); toastAction(`${name} gestoppt`, '', null); return; }
+  const before = rolloPos(it), canPos = ((st.attributes.supported_features || 0) & 4) !== 0;
+  const close = !(st.state === 'closed' || before <= 0);
+  coverCmd(it, close ? 'close_cover' : 'open_cover');
+  try { navigator.vibrate?.(12); } catch(e){}
+  toastAction(`${name} fährt ${close ? 'zu ▼' : 'auf ▲'}`, 'Rückgängig', () => {
+    if (canPos && before > 0 && before < 100) coverCmd(it, 'set_cover_position', {position:before});
+    else coverCmd(it, close ? 'open_cover' : 'close_cover');
+    toast(`${name}: zurück`);
+  });
 }
 function setShutter(sh, pos){
   const inner = RH - 0.12, h = Math.max(0.001, (1 - pos/100) * inner);
@@ -1564,6 +1581,14 @@ window.addEventListener('keydown', e => {
 
 /* ---------- Hinweis-Toast ---------- */
 let toastT;
+let toastActT;
+function toastAction(msg, label, fn){
+  let el = $('.toast.act');
+  if (!el){ el = document.createElement('div'); el.className = 'toast act'; el.setAttribute('role', 'status'); el.innerHTML = '<span></span><button type="button"></button>'; stage.appendChild(el); }
+  el.firstChild.textContent = msg; const b = el.lastChild; b.textContent = label; b.hidden = !fn;
+  b.onclick = () => { el.hidden = true; fn && fn(); };
+  el.hidden = false; clearTimeout(toastActT); toastActT = setTimeout(() => el.hidden = true, 5000);
+}
 function toast(msg){
   let el = $('.toast'); if (!el){ el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role','status'); stage.appendChild(el); }
   el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3200);
@@ -3143,7 +3168,19 @@ function updateRollos(){
         : isHeat
         ? '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="11" rx="2"/><path d="M7.5 8v11M12 8v11M16.5 8v11M8 2.5c-1 1.2 1 2 0 3.3M12 2.5c-1 1.2 1 2 0 3.3M16 2.5c-1 1.2 1 2 0 3.3"/></svg></span><span class="tx"></span>'
         : '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12h16M4 16h16"/></svg></span><span class="tx"></span>';
-      el.addEventListener('click', () => { select({kind:'item', id}); revealItem(findItem(id)); });
+      el.addEventListener('click', ev => {
+        if (el._long){ el._long = false; return; }
+        const item = findItem(id);
+        if (useMode && item && (item.type === 'rollo' || item.type === 'bild') && item.entity && HASS?.states[item.entity]) return rolloQuick(item);
+        select({kind:'item', id}); revealItem(item);
+      });
+      // Lange drücken (oder Rechtsklick) öffnet die Details
+      let lpT = null, lpXY = null;
+      el.addEventListener('pointerdown', ev => { if (!useMode) return; lpXY = [ev.clientX, ev.clientY]; clearTimeout(lpT);
+        lpT = setTimeout(() => { el._long = true; try { navigator.vibrate?.(20); } catch(e){} select({kind:'item', id}); }, 500); });
+      el.addEventListener('pointermove', ev => { if (lpT && lpXY && Math.hypot(ev.clientX - lpXY[0], ev.clientY - lpXY[1]) > 10){ clearTimeout(lpT); lpT = null; } });
+      for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { clearTimeout(lpT); lpT = null; });
+      el.addEventListener('contextmenu', ev => { if (!useMode) return; ev.preventDefault(); el._long = false; select({kind:'item', id}); });
       el.addEventListener('pointerdown', ev => {
         if (useMode || tool !== 'select') return;
         ev.preventDefault();
