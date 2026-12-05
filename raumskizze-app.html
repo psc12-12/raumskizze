@@ -2505,8 +2505,9 @@ function setTalk(on){
   if (b){ b.classList.toggle('on', on); b.textContent = on ? '🎤 Sprechen an' : '🎤 Sprechen'; b.setAttribute('aria-pressed', on); }
 }
 let camTalkReason = '';
+let camPoll = 0;   // Zähler für die Bilderschleife ohne WebRTC (neuer Wert beendet die alte Schleife)
 function stopLive(){
-  clearTimeout(camTimer);
+  clearTimeout(camTimer); camPoll++;
   try { camUnsub && camUnsub(); } catch(e){}
   try { camPc && camPc.close(); } catch(e){}
   camMic?.getTracks().forEach(t => t.stop());
@@ -2518,9 +2519,28 @@ function camFallback(ent, why){
   try { camPc && camPc.close(); } catch(e){}
   const st = HASS.states[ent], img = $('#camImg'), v = $('#camVid');
   if (!img || !st) return;
-  img.src = `/api/camera_proxy_stream/${ent}?token=${st.attributes.access_token}`;
   img.hidden = false; if (v) v.hidden = true;
-  $('#camSt').textContent = 'Livebild ohne Ton';
+  // Ohne WebRTC: laufend Einzelbilder holen (der MJPEG-Strom bleibt über Proxys oft stehen)
+  const run = ++camPoll, stEl = $('#camSt');
+  stEl.textContent = 'Livebild wird geladen …';
+  let n = 0, t0 = performance.now();
+  const next = () => {
+    if (run !== camPoll || camEnt !== ent || sel?.kind !== 'camera') return;
+    if (document.hidden){ setTimeout(next, 1000); return; }
+    const tok = HASS.states[ent]?.attributes.access_token || st.attributes.access_token;
+    const pre = new Image();
+    const started = performance.now();
+    pre.onload = () => {
+      if (run !== camPoll) return;
+      img.src = pre.src; n++;
+      const fps = n / Math.max(1, (performance.now() - t0) / 1000);
+      stEl.textContent = `● Live · ${new Date().toLocaleTimeString('de-DE')} · ${fmt(Math.min(fps, 9.9), 1)} Bilder/s · ohne Ton`;
+      setTimeout(next, Math.max(150, 700 - (performance.now() - started)));
+    };
+    pre.onerror = () => { if (run !== camPoll) return; stEl.textContent = 'Bild nicht erreichbar, neuer Versuch …'; setTimeout(next, 2000); };
+    pre.src = `/api/camera_proxy/${ent}?token=${tok}&_t=${Date.now()}`;
+  };
+  next();
   for (const q of ['#camSnd', '#camTalk']){ const b = $(q); if (b){ b.disabled = true; b.classList.remove('on'); } }
   if ($('#camSnd')) $('#camSnd').textContent = '🔇 kein Ton';
   talkInfo(`Ton und Sprechen sind über diesen Weg nicht möglich (${why}).`);
@@ -2538,7 +2558,7 @@ async function startLive(ent){
       if (!caps || (caps.frontend_stream_types || []).includes('web_rtc')){ wEnt = k; break; }
     }
     if (camEnt !== ent) return;
-    if (!wEnt) return camFallback(ent, 'Kamera liefert kein WebRTC. Wähle unten den Stream ohne „Direct“');
+    if (!wEnt) return camFallback(ent, /_direct/i.test(ent) ? 'Tapo-„Direct“-Streams liefern kein WebRTC. Für Ton die Kamera zusätzlich als „Generische Kamera“ per RTSP einbinden und unten auswählen' : 'Kamera liefert kein WebRTC');
     const cfg = await conn.sendMessagePromise({type:'camera/webrtc/get_client_config', entity_id:wEnt}).catch(() => ({}));
     if (camEnt !== ent) return;
     const pc = new RTCPeerConnection(cfg?.configuration || {}); camPc = pc;
