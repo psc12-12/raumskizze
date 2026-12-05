@@ -117,6 +117,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .hl-list li .d{width:10px;height:10px;border-radius:50%;background:#e23b2a;flex:none;margin-top:4px}
 .hl-list li.warn .d{background:#e0a21a}
 .hl-list li b{display:block;font-size:13px}
+#hlManage .en-list label{text-align:left}
+#hlManage .en-list li{align-items:center}
 .hl-list li small{display:block;color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
 .wx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
 .app:not(.use) .wx{display:none}
@@ -1083,6 +1085,9 @@ insp.addEventListener('click', e => {
   const act = b.dataset.act;
   if (act === 'close') return select(null);
   if (sel?.kind === 'camera'){ camAction(act, b); return; }
+  if (act === 'hl-ignore'){ state.healthIgnore = [...new Set([...(state.healthIgnore || []), b.dataset.ent])]; save(); healthRefresh('Wird nicht mehr geprüft. Rückgängig unter „Überwachte Sensoren bearbeiten“.'); return; }
+  if (act === 'hl-extra-del'){ state.healthExtra = (state.healthExtra || []).filter(x => x !== b.dataset.ent); save(); healthRefresh('Aus der Überwachung entfernt.'); return; }
+  if (act === 'hl-forget'){ knownUsed.clear(); try { localStorage.removeItem(KEY + '-used'); } catch(e){} state.healthIgnore = (state.healthIgnore || []).filter(id => usedEntities().has(id)); save(); healthRefresh('Alte Geräte vergessen.'); return; }
   if (act === 'hl-recheck'){ checkHealth(); select({kind:'health'}); toast('Erneut geprüft.'); return; }
   if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title); return; }
   if (act === 'en-src'){ enChart = {settings:true}; $('#enBack').innerHTML = sourcesHtml(); insp.scrollTop = 0; requestAnimationFrame(() => $('#enFlip').classList.add('flipped')); return; }
@@ -2447,6 +2452,7 @@ function usedEntities(){
     add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
   }
   for (const d of Object.values(state.floorsData || {})) if (d.vacuum) add(d.vacuum, 'Staubsauger');
+  for (const id of state.healthExtra || []) add(id, 'Zusätzlich überwacht');
   const ws = weatherState(); if (ws) add(ws.entity_id, 'Wettervorhersage');
   add(outdoorId(), 'Außentemperatur');
   const d = energyData();
@@ -2475,15 +2481,17 @@ function checkHealth(){
   else if (hass.connection && hass.connection.connected === false){ probs.push({title:'Verbindung zu Home Assistant unterbrochen', detail:'Die App versucht, sich neu zu verbinden. Prüfe WLAN bzw. Internet.'}); }
   let total = 0;
   if (hass){
+    const ign = new Set(state.healthIgnore || []);
     for (const [id, roles] of usedEntities()){
+      if (ign.has(id)) continue;
       total++;
       const st = hass.states[id];
       const name = st?.attributes.friendly_name || id;
-      if (!st) probs.push({title:`${name}: nicht gefunden`, detail:`${roles.join(', ')} · ${id} existiert in Home Assistant nicht mehr. Wurde das Gerät umbenannt oder entfernt?`});
-      else if (st.state === 'unavailable') probs.push({title:`${name}: nicht erreichbar`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
-      else if (st.state === 'unknown' && !id.startsWith('calendar.')) probs.push({warn:true, title:`${name}: kein Wert`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
+      if (!st) probs.push({id, title:`${name}: nicht gefunden`, detail:`${roles.join(', ')} · ${id} existiert in Home Assistant nicht mehr. Wurde das Gerät umbenannt oder entfernt?`});
+      else if (st.state === 'unavailable') probs.push({id, title:`${name}: nicht erreichbar`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
+      else if (st.state === 'unknown' && !id.startsWith('calendar.')) probs.push({id, warn:true, title:`${name}: kein Wert`, detail:[roles.join(', '), id, sinceText(st.last_changed)].filter(Boolean).join(' · ')});
       else if (roles.some(r => /Solar|Außentemperatur/.test(r)) && lastSeen(st) && (Date.now() - lastSeen(st)) / 60000 > (roles.some(r => /Ertrag/.test(r)) ? 180 : roles.some(r => /Außen/.test(r)) ? 120 : STALE_MIN))
-        probs.push({warn:true, title:`${name}: keine neuen Werte`, detail:[roles.join(', '), id, 'zuletzt ' + agoText(lastSeen(st))].join(' · ')});
+        probs.push({id, warn:true, title:`${name}: keine neuen Werte`, detail:[roles.join(', '), id, 'zuletzt ' + agoText(lastSeen(st))].join(' · ')});
     }
   }
   if (hass){
@@ -2509,15 +2517,47 @@ function healthBody(){
   let out = h.ok && !warns.length ? `<p class="note">🟢 Alles verbunden: Home Assistant und ${h.total} Sensoren und Geräte, die der Raumplaner nutzt, sind erreichbar.</p>`
     : h.ok ? `<p class="note">🟡 Alles erreichbar, aber ${warns.length === 1 ? 'ein Hinweis' : warns.length + ' Hinweise'}:</p>`
                  : `<p class="note">🔴 ${errs.length} ${errs.length === 1 ? 'Problem' : 'Probleme'} von ${h.total} geprüften Sensoren und Geräten:</p>`;
-  if (h.problems.length) out += `<ul class="hl-list">${[...errs, ...warns].map(p => `<li class="${p.warn ? 'warn' : ''}"><span class="d"></span><span><b>${esc(p.title)}</b><small>${esc(p.detail)}</small></span></li>`).join('')}</ul>`;
+  if (h.problems.length) out += `<ul class="hl-list">${[...errs, ...warns].map(p => `<li class="${p.warn ? 'warn' : ''}"><span class="d"></span><span style="flex:1;min-width:0"><b>${esc(p.title)}</b><small>${esc(p.detail)}</small>${p.id ? `<button class="btn chip" style="margin-top:6px" data-act="hl-ignore" data-ent="${esc(p.id)}">Nicht mehr prüfen</button>` : ''}</span></li>`).join('')}</ul>`;
   out += `<p class="note">Zuletzt geprüft: ${h.checked ? h.checked.toLocaleTimeString('de-DE') : '–'} · automatisch alle 5 Sekunden</p>`;
   return out;
 }
+function healthManageHtml(){
+  if (!HASS) return '';
+  const used = usedEntities(), ign = new Set(state.healthIgnore || []), extra = new Set(state.healthExtra || []);
+  const rows = [...used.entries(), ...[...ign].filter(id => !used.has(id)).map(id => [id, ['nicht mehr genutzt']])]
+    .map(([id, roles]) => ({id, roles, st:HASS.states[id], name:HASS.states[id]?.attributes.friendly_name || id}))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const stTxt = st => !st ? 'fehlt' : st.state === 'unavailable' ? 'nicht erreichbar' : fmtState(st);
+  const all = Object.values(HASS.states).filter(x => !used.has(x.entity_id)).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de'));
+  return `<details class="field" id="hlManage"${healthManageOpen ? ' open' : ''}><summary class="lbl" style="cursor:pointer">⚙ Überwachte Sensoren bearbeiten (${rows.length - ign.size} von ${rows.length})</summary>
+    <p class="note">Haken weg = wird nicht mehr geprüft (z. B. Geräte, die absichtlich aus sind).</p>
+    <ul class="en-list">${rows.map(r => `<li><label style="display:flex;gap:8px;align-items:flex-start;min-width:0;cursor:pointer"><input type="checkbox" data-hl-toggle="${esc(r.id)}"${ign.has(r.id) ? '' : ' checked'}>
+      <span style="min-width:0"><span style="display:block;overflow-wrap:anywhere">${esc(r.name)}</span><small class="note">${esc(r.roles.join(', '))}</small></span></label>
+      <span>${esc(stTxt(r.st))}${extra.has(r.id) ? ` <button class="btn chip" data-act="hl-extra-del" data-ent="${esc(r.id)}" aria-label="Aus der Überwachung entfernen">×</button>` : ''}</span></li>`).join('')}</ul>
+    <div class="field"><label class="lbl" for="hlAdd">Weiteren Sensor überwachen</label><select id="hlAdd"><option value="">– Sensor oder Gerät wählen –</option>${all.map(x => `<option value="${esc(x.entity_id)}">${esc(x.attributes.friendly_name || x.entity_id)} (${esc(x.entity_id)})</option>`).join('')}</select></div>
+    <div class="row"><button class="btn" data-act="hl-forget">Alte Geräte vergessen</button></div>
+    <p class="note">„Alte Geräte vergessen“ entfernt Sensoren, die der Raumplaner früher genutzt hat und jetzt nicht mehr braucht.</p>
+  </details>`;
+}
+let healthManageOpen = false;
 function healthHtml(){
   return `<div class="ih"><h2>Verbindungsstatus</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
     <div id="hlBody">${healthBody()}</div>
-    <div class="row"><button class="btn" data-act="hl-recheck">Jetzt prüfen</button></div>`;
+    <div class="row"><button class="btn" data-act="hl-recheck">Jetzt prüfen</button></div>
+    ${healthManageHtml()}`;
 }
+function healthRefresh(msg){ checkHealth(); const d = $('#hlManage'); if (d) healthManageOpen = d.open; select({kind:'health'}); if (msg) toast(msg); }
+insp.addEventListener('toggle', e => { if (e.target.id === 'hlManage') healthManageOpen = e.target.open; }, true);
+insp.addEventListener('change', e => {
+  if (sel?.kind !== 'health') return;
+  const t = e.target;
+  if (t.dataset.hlToggle){
+    const id = t.dataset.hlToggle, ign = new Set(state.healthIgnore || []);
+    t.checked ? ign.delete(id) : ign.add(id);
+    state.healthIgnore = [...ign]; save(); healthRefresh(t.checked ? 'Wird wieder geprüft.' : 'Wird nicht mehr geprüft.');
+  }
+  if (t.id === 'hlAdd' && t.value){ state.healthExtra = [...new Set([...(state.healthExtra || []), t.value])]; save(); healthRefresh('Sensor wird jetzt überwacht.'); }
+});
 $('#lamp').onclick = () => { checkHealth(); select(sel?.kind === 'health' ? null : {kind:'health'}); };
 setInterval(checkHealth, 5000);
 setTimeout(checkHealth, 2500);
