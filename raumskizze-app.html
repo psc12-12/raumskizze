@@ -107,6 +107,22 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .lamp{position:absolute;z-index:6;top:calc(118px + env(safe-area-inset-top,0px));right:calc(max(16px,env(safe-area-inset-right,0px)) + 8px);
   width:28px;height:28px;border-radius:50%;border:2px solid var(--panel);padding:0;background:#9aa6ab;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .app:not(.use) .lamp{display:none}
+.gear.mic{top:calc(160px + env(safe-area-inset-top,0px));font-size:20px;line-height:1}
+.gear.mic.rec{background:#e5483b;border-color:#e5483b;animation:micPulse 1.2s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,72,59,.55)}50%{box-shadow:0 0 0 12px rgba(229,72,59,0)}}
+.as-log{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;padding:2px}
+.as-log .m{max-width:85%;padding:8px 11px;border-radius:14px;font-size:14px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.as-log .u{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.as-log .a{align-self:flex-start;background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:4px}
+.as-log .a.err{background:#fbd8d4;border-color:#e2766b;color:#7a1a12}
+.as-log .a.wait{color:var(--muted);font-style:italic}
+.as-in{display:flex;gap:6px;align-items:center}
+.as-in input{flex:1;min-width:0;font-size:16px;padding:10px 12px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.as-in .round{width:44px;height:44px;flex:0 0 44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-size:19px;display:grid;place-items:center;padding:0}
+.as-in .round.go{background:var(--accent);border-color:var(--accent);color:#fff}
+.as-in .round.rec{background:#e5483b;border-color:#e5483b;animation:micPulse 1.2s ease-in-out infinite}
+.as-chips{display:flex;gap:6px;flex-wrap:wrap}.as-chips button{font-size:12.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.as-opt{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 .lamp.ok{background:radial-gradient(circle at 35% 30%,#b7ffcf,#1fb85a 55%,#0e7a37);box-shadow:0 0 0 2px rgba(31,184,90,.25),0 0 14px 3px rgba(31,184,90,.65)}
 .lamp.warn{background:radial-gradient(circle at 35% 30%,#fff1b8,#e8a815 55%,#a06c00);box-shadow:0 0 0 2px rgba(232,168,21,.3),0 0 12px 3px rgba(232,168,21,.6)}
 .lamp.err{background:radial-gradient(circle at 35% 30%,#ffc2b8,#e23b2a 55%,#9c1d12);box-shadow:0 0 0 2px rgba(226,59,42,.3),0 0 16px 4px rgba(226,59,42,.75);animation:lampblink 1.2s ease-in-out infinite}
@@ -439,6 +455,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   <main id="stage">
     <button id="btnEdit" class="gear" type="button" aria-label="Einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     <button id="lamp" class="lamp" type="button" aria-label="Verbindungsstatus"></button>
+    <button id="btnMic" class="gear mic" type="button" aria-label="Sprachassistent">🎤</button>
     <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
     <div id="wx" class="wx" hidden>
       <div class="wx-card topbar" id="topbar" hidden>
@@ -924,6 +941,7 @@ let sel = null; // {kind:'item'|'room'|'plan', id}
 function findItem(id){ return state.items.find(i => i.id === id); }
 function findRoom(id){ return state.rooms.find(r => r.id === id); }
 function select(s){ invalidate();
+  if (sel?.kind === 'assist' && s?.kind !== 'assist') asStopRec(true);
   if (sel?.kind === 'camera' && !(s?.kind === 'camera' && s.slot === sel.slot)) stopLive();
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'kessel') s = {kind:'kessel', id:s.id};
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'feuchte') s = {kind:'feuchte', id:s.id};
@@ -1114,6 +1132,8 @@ function renderInspector(){
     html = healthHtml();
   } else if (sel.kind === 'camera'){
     html = camPanelHtml(sel.slot);
+  } else if (sel.kind === 'assist'){
+    html = assistHtml();
   } else if (sel.kind === 'wxpanel'){
     html = wxPanelHtml();
   } else if (sel.kind === 'feuchte'){
@@ -1149,7 +1169,7 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'wxpanel'].includes(sel.kind));
+  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'wxpanel', 'assist'].includes(sel.kind));
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -1168,6 +1188,10 @@ insp.addEventListener('click', e => {
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
   if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
+  if (act === 'as-mic'){ asRec ? asStopRec(false) : asStartRec(); return; }
+  if (act === 'as-send'){ const i = $('#asText'); if (i?.value.trim()){ asAsk(i.value.trim()); i.value = ''; } return; }
+  if (act === 'as-chip'){ asAsk(b.textContent); return; }
+  if (act === 'as-new'){ asLog = []; asConv = null; renderAssist(); return; }
   if (act === 'wp-src'){
     const d = $('.wp-src'); if (d){ d.open = true; d.scrollIntoView({behavior:'smooth', block:'end'}); setTimeout(() => $('#wpHum')?.focus(), 400); }
     return;
@@ -1883,6 +1907,128 @@ function wxPanelBody(){
 function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2>${HASS ? '<button class="ix" data-act="wp-src" aria-label="Fühler auswählen" title="Fühler auswählen" style="margin-left:auto;margin-right:6px">⚙</button>' : ''}<button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>${HASS ? `<details class="wp-src"><summary>Fühler auswählen</summary>${wxSourceSelects('wp')}</details>` : ''}`; }
 setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wxpanel' && $('#wpBody')){ const h = wxPanelBody(); if ($('#wpBody').innerHTML !== h) $('#wpBody').innerHTML = h; } }, 3000);
 setTimeout(renderWxHint, 2500);
+
+/* ---------- Sprachassistent (Home Assistant Assist) ---------- */
+var asLog = [], asConv = null, asRec = null, asBusy = false, asPipe = null, asPipeLoaded = false, asAudio = null;
+let asSpeak = true; try { asSpeak = localStorage.getItem('raumskizze-speak') !== '0'; } catch(e){}
+const asCanMic = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia);
+async function asLoadPipe(){
+  if (asPipeLoaded || !HASS?.connection) return;
+  try {
+    const r = await HASS.connection.sendMessagePromise({type:'assist_pipeline/pipeline/list'});
+    asPipe = r.pipelines.find(p => p.id === r.preferred_pipeline) || r.pipelines[0] || null;
+  } catch(e){ asPipe = null; }
+  asPipeLoaded = true; renderAssist();
+}
+function asLogHtml(){
+  if (!asLog.length) return `<div class="m a">Hallo! Tippe auf 🎤 und sprich, oder schreib unten. Zum Beispiel „Schließe alle Rollos“ oder „Wie warm ist es im Kinderzimmer?“</div>`;
+  return asLog.map(m => `<div class="m ${m.who}${m.cls ? ' ' + m.cls : ''}">${esc(m.text)}</div>`).join('');
+}
+function assistHtml(){
+  const noStt = asPipeLoaded && !asPipe?.stt_engine, mic = asCanMic() && !noStt;
+  const why = !asCanMic() ? 'Spracheingabe geht nur über https (z. B. deine Tailscale-Adresse). Tipp: Das Mikrofon der Handy-Tastatur funktioniert immer.'
+    : noStt ? 'Für den Assistenten ist keine Spracherkennung eingerichtet (Einstellungen → Sprachassistenten). Tipp: Das Mikrofon der Handy-Tastatur funktioniert trotzdem.' : '';
+  return `<div class="ih"><h2>Assistent${asPipe?.name ? ` <small class="note" style="font-weight:400">· ${esc(asPipe.name)}</small>` : ''}</h2><button class="ix" data-act="as-new" aria-label="Neues Gespräch" title="Neues Gespräch" style="margin-left:auto;margin-right:6px">↺</button><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+    <div class="as-log" id="asLog" aria-live="polite">${asLogHtml()}</div>
+    ${asLog.length ? '' : `<div class="as-chips">${['Schließe alle Rollos', 'Öffne alle Rollos', 'Wie warm ist es draußen?', 'Welche Rollos sind offen?'].map(t => `<button data-act="as-chip">${t}</button>`).join('')}</div>`}
+    <div class="as-in">${mic ? `<button class="round${asRec ? ' rec' : ''}" id="asMicBtn" data-act="as-mic" aria-label="${asRec ? 'Aufnahme beenden' : 'Sprechen'}">🎤</button>` : ''}
+      <input id="asText" type="text" enterkeyhint="send" placeholder="${asRec ? 'Ich höre zu …' : 'Frag etwas …'}" autocomplete="off">
+      <button class="round go" data-act="as-send" aria-label="Senden">➤</button></div>
+    ${why ? `<p class="note">${why}</p>` : ''}
+    <label class="as-opt"><input type="checkbox" id="asSpeak"${asSpeak ? ' checked' : ''}> Antworten vorlesen</label>`;
+}
+function renderAssist(){
+  if (sel?.kind !== 'assist') return;
+  const draft = $('#asText')?.value || '', foc = document.activeElement?.id === 'asText';
+  insp.querySelector('.ih') && (insp.innerHTML = assistHtml());
+  const i = $('#asText'); if (i){ i.value = draft; if (foc) i.focus(); }
+  const lg = $('#asLog'); if (lg) lg.scrollTop = lg.scrollHeight;
+  $('#btnMic').classList.toggle('rec', !!asRec);
+}
+function asSay(text, cls){ asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'a', text, cls}); renderAssist(); }
+// Ein Durchlauf der Assist-Pipeline: Text → Antwort, oder Sprache (stt) → Text → Antwort; optional mit Vorlesen
+function asRun(start, input){
+  return new Promise(async (resolve) => {
+    let unsub = null, done = false;
+    const finish = () => { if (done) return; done = true; asBusy = false; Promise.resolve(unsub).then(u => typeof u === 'function' && u()).catch(() => {}); resolve(); };
+    asBusy = true;
+    const msg = {type:'assist_pipeline/run', start_stage:start, end_stage:asSpeak ? 'tts' : 'intent', input, conversation_id:asConv};
+    if (asPipe?.id) msg.pipeline = asPipe.id;
+    if (asSpeak && !asPipe?.tts_engine && asPipeLoaded) msg.end_stage = 'intent';
+    try {
+      unsub = await HASS.connection.subscribeMessage(ev => {
+        const d = ev.data || {};
+        if (ev.type === 'run-start' && start === 'stt' && asRec) asRec.handler = d.runner_data?.stt_binary_handler_id;
+        else if (ev.type === 'stt-vad-end') asStopRec(false);
+        else if (ev.type === 'stt-end'){ const t = d.stt_output?.text?.trim();
+          asLog = asLog.filter(m => m.cls !== 'wait');
+          if (t){ asLog.push({who:'u', text:t}); asLog.push({who:'a', text:'…', cls:'wait'}); } else asLog.push({who:'a', text:'Ich habe nichts verstanden.', cls:'err'});
+          renderAssist(); }
+        else if (ev.type === 'intent-end'){ const r = d.intent_output || {}; asConv = r.conversation_id || asConv;
+          asSay(r.response?.speech?.plain?.speech || 'Erledigt.', r.response?.response_type === 'error' ? 'err' : ''); }
+        else if (ev.type === 'tts-end' && d.tts_output?.url){ try { asAudio?.pause(); asAudio = new Audio(d.tts_output.url); asAudio.play().catch(() => {}); } catch(e){} }
+        else if (ev.type === 'error'){ asStopRec(true); asSay(asErrText(d.code, d.message), 'err'); finish(); }
+        else if (ev.type === 'run-end') finish();
+      }, msg);
+    } catch(e){ asStopRec(true); asSay(asErrText(e?.code, e?.message || String(e)), 'err'); finish(); }
+    setTimeout(finish, 60e3);
+  });
+}
+function asErrText(code, m){
+  if (/stt-no-text-recognized|no-text/.test(code || '')) return 'Ich habe nichts verstanden. Bitte noch einmal.';
+  if (/stt-provider|stt-stream/.test(code || '')) return 'Die Spracherkennung hat nicht geantwortet: ' + (m || code);
+  if (/intent-failed|conversation/.test(code || '')) return 'Der Assistent konnte das nicht ausführen: ' + (m || code);
+  return 'Fehler: ' + (m || code || 'unbekannt');
+}
+async function asAsk(text){
+  if (!HASS?.connection){ toast('Keine Verbindung zu Home Assistant.'); return; }
+  if (asBusy) return;
+  await asLoadPipe();
+  asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'u', text}, {who:'a', text:'…', cls:'wait'}); renderAssist();
+  await asRun('intent', {text});
+}
+async function asStartRec(){
+  if (asBusy || asRec || !HASS?.connection) return;
+  await asLoadPipe();
+  if (!asCanMic() || !asPipe?.stt_engine){ select({kind:'assist'}); return; }
+  try { asAudio?.pause(); } catch(e){}
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}}); }
+  catch(e){ asSay('Kein Zugriff aufs Mikrofon. Bitte im Browser bzw. in der App erlauben.', 'err'); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({sampleRate:16000});
+  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1), queue = [];
+  asRec = {stream, ctx, src, proc, handler:null, queue, t0:Date.now()};
+  proc.onaudioprocess = e => {
+    if (!asRec) return;
+    const f = e.inputBuffer.getChannelData(0), pcm = new Int16Array(f.length);
+    for (let i = 0; i < f.length; i++){ const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    asSend(pcm.buffer);
+    if (Date.now() - asRec.t0 > 15e3) asStopRec(false);
+  };
+  src.connect(proc); proc.connect(ctx.destination);
+  asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'a', text:'Ich höre zu …', cls:'wait'});
+  renderAssist();
+  asRun('stt', {sample_rate:ctx.sampleRate});
+}
+function asSend(buf){
+  const r = asRec; if (!r) return;
+  if (r.handler == null){ r.queue.push(buf); return; }
+  const sock = HASS.connection.socket;
+  for (const b of r.queue.splice(0).concat(buf ? [buf] : [])){ const out = new Uint8Array(1 + b.byteLength); out[0] = r.handler; out.set(new Uint8Array(b), 1); sock.send(out); }
+}
+function asStopRec(abort){
+  const r = asRec; if (!r) return; asRec = null;
+  try { r.proc.disconnect(); r.src.disconnect(); r.stream.getTracks().forEach(t => t.stop()); r.ctx.close(); } catch(e){}
+  if (r.handler != null){ const sock = HASS.connection.socket; for (const b of r.queue){ const o = new Uint8Array(1 + b.byteLength); o[0] = r.handler; o.set(new Uint8Array(b), 1); sock.send(o); } sock.send(new Uint8Array([r.handler])); }
+  if (!abort && asLog.at(-1)?.cls === 'wait') asLog[asLog.length - 1].text = '…';
+  renderAssist();
+}
+$('#btnMic').onclick = () => {
+  if (sel?.kind === 'assist'){ asRec ? asStopRec(false) : (asCanMic() && asPipe?.stt_engine ? asStartRec() : $('#asText')?.focus()); return; }
+  select({kind:'assist'}); asLoadPipe().then(() => { if (asCanMic() && asPipe?.stt_engine) asStartRec(); });
+};
+insp.addEventListener('keydown', e => { if (e.target.id === 'asText' && e.key === 'Enter' && e.target.value.trim()){ e.preventDefault(); asAsk(e.target.value.trim()); e.target.value = ''; } });
+insp.addEventListener('change', e => { if (e.target.id === 'asSpeak'){ asSpeak = e.target.checked; try { localStorage.setItem('raumskizze-speak', asSpeak ? '1' : '0'); } catch(_){} if (!asSpeak) try { asAudio?.pause(); } catch(_){} } });
 
 /* ---------- Wetter im Hintergrund: Schnee, Regen, Nebel ---------- */
 var fxG = new THREE.Group(); scene.add(fxG);
