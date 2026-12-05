@@ -2326,7 +2326,9 @@ function updateCamTiles(){
     const off = st.state === 'unavailable';
     el.querySelector('.cmsg').textContent = off ? 'Kamera nicht erreichbar' : '';
     el.querySelector('.clive').style.display = off ? 'none' : '';
-    if (pic && !off && useMode && !document.hidden){ const img = el.querySelector('img'); const u = pic + (pic.includes('?') ? '&' : '?') + '_t=' + Math.floor(Date.now() / 10000); if (img.getAttribute('src') !== u) img.src = u; }
+    const bat = camBattery(ent), every = bat != null ? CAM_BAT_TILE_MS : 10000;
+    if (pic && !off && useMode && !document.hidden){ const img = el.querySelector('img'); const u = pic + (pic.includes('?') ? '&' : '?') + '_t=' + Math.floor(Date.now() / every); if (img.getAttribute('src') !== u) img.src = u; }
+    el.querySelector('.clive').textContent = bat != null ? `🔋 ${fmt(bat, 0)} %` : 'LIVE';
   });
 }
 setInterval(updateCamTiles, 5000);
@@ -2361,6 +2363,12 @@ setTimeout(updateCamTiles, 1500);
   });
 });
 
+// Akku-Kamera? (Gerät hat einen Akku-Sensor) -> Bilder sparsam abrufen
+function camBattery(ent){
+  const b = camDevice(ent).find(e => e.dom === 'sensor' && (e.st.attributes.device_class === 'battery' || /battery|akku|batterie/i.test(e.id)) && numOr(e.st.state) != null);
+  return b ? +b.st.state : null;
+}
+const CAM_BAT_TILE_MS = 5 * 60e3, CAM_BAT_LIVE_MS = 60e3;
 // Alle Entitäten desselben Geräts (Schalter, Auswahl, Knöpfe, Werte …)
 function camDevice(ent){
   const ents = HASS?.entities || {}, dev = ents[ent]?.device_id;
@@ -2430,6 +2438,7 @@ function camAction(act, b){
   }
   if (act === 'cam-snd'){ const v = $('#camVid'); v.muted = !v.muted; if (!v.muted) v.play().catch(() => {}); setSndBtn(); }
   if (act === 'cam-talk'){ setTalk(!camTalkOn); }
+  if (act === 'cam-resume'){ const ent = camEnt; if (ent){ talkInfo(''); camFallback(ent, 'Akku-Kamera'); } return; }
   if (act === 'cam-full'){ const l = $('#camLive'); l.classList.toggle('max'); camZoomReset(); }
 }
 insp.addEventListener('change', e => {
@@ -2524,8 +2533,15 @@ function camFallback(ent, why){
   const run = ++camPoll, stEl = $('#camSt');
   stEl.textContent = 'Livebild wird geladen …';
   let n = 0, t0 = performance.now();
+  const bat = camBattery(ent);
   const next = () => {
     if (run !== camPoll || camEnt !== ent || sel?.kind !== 'camera') return;
+    if (bat != null && performance.now() - t0 > CAM_BAT_LIVE_MS){
+      stEl.textContent = `⏸ Pausiert · Akku ${fmt(bat, 0)} % schonen`;
+      talkInfo('');
+      const ti = $('#camTalkInfo'); if (ti) ti.innerHTML = 'Das Livebild der Akku-Kamera pausiert nach 1 Minute, damit der Akku geschont wird. <button class="btn" data-act="cam-resume">▶ Livebild fortsetzen</button>';
+      return;
+    }
     if (document.hidden){ setTimeout(next, 1000); return; }
     const tok = HASS.states[ent]?.attributes.access_token || st.attributes.access_token;
     const pre = new Image();
@@ -2534,7 +2550,7 @@ function camFallback(ent, why){
       if (run !== camPoll) return;
       img.src = pre.src; n++;
       const fps = n / Math.max(1, (performance.now() - t0) / 1000);
-      stEl.textContent = `● Live · ${new Date().toLocaleTimeString('de-DE')} · ${fmt(Math.min(fps, 9.9), 1)} Bilder/s · ohne Ton`;
+      stEl.textContent = `● Live · ${new Date().toLocaleTimeString('de-DE')} · ${fmt(Math.min(fps, 9.9), 1)} Bilder/s · ohne Ton${bat != null ? ` · 🔋 ${fmt(bat, 0)} %` : ''}`;
       setTimeout(next, Math.max(150, 700 - (performance.now() - started)));
     };
     pre.onerror = () => { if (run !== camPoll) return; stEl.textContent = 'Bild nicht erreichbar, neuer Versuch …'; setTimeout(next, 2000); };
