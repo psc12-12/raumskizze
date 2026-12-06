@@ -2761,6 +2761,13 @@ function kesselPrefix(it){
 }
 function ks(it, key, dom='sensor'){ const p = kesselPrefix(it); return p && HASS ? HASS.states[`${dom}.${p}${key}`] || null : null; }
 const ksNum = (it, key) => numOr(ks(it, key)?.state);
+// Kesselwert per Muster suchen (Namen weichen je nach Version ab, z. B. „fullung“ / „fuellung“)
+function ksFind(it, re){
+  const p = kesselPrefix(it); if (!p || !HASS) return null;
+  const k = Object.keys(HASS.states).find(x => x.startsWith('sensor.' + p) && re.test(x.slice(7 + p.length)))
+         || Object.keys(HASS.states).find(x => x.startsWith('sensor.') && /hdg/.test(x) && re.test(x));
+  return k ? HASS.states[k] : null;
+}
 function kesselInfo(it){
   const temp = ksNum(it, 'kesseltemperatur_ist');
   const status = ks(it, 'kessel_status')?.state || '', phase = ks(it, 'kessel_betriebsphase')?.state || '', anlage = ks(it, 'anlage_status')?.state || '';
@@ -2796,7 +2803,7 @@ function kesselTank(it){
 function kesselBody(it){
   const ki = kesselInfo(it), p = kesselPrefix(it);
   if (!p) return '<p class="note">Keine HDG-Kesseldaten gefunden.</p>';
-  const v = (key, label, d) => { const st = ks(it, key); if (!st) return ''; return `<div data-act="en-chart" data-ids="${esc(st.entity_id)}" data-title="${esc(label)}"><small>${esc(label)}</small><b>${esc(st.state === 'unavailable' ? '–' : (numOr(st.state) != null ? fmt(+st.state, d ?? (Math.abs(+st.state) < 10 ? 1 : 0)) + (st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : '') : st.state))}</b></div>`; };
+  const v = (key, label, d) => { const st = key instanceof RegExp ? ksFind(it, key) : ks(it, key); if (!st) return ''; return `<div data-act="en-chart" data-ids="${esc(st.entity_id)}" data-title="${esc(label)}"><small>${esc(label)}</small><b>${esc(st.state === 'unavailable' ? '–' : (numOr(st.state) != null ? fmt(+st.state, d ?? (Math.abs(+st.state) < 10 ? 1 : 0)) + (st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : '') : st.state))}</b></div>`; };
   const chips = [ki.status && `<span class="${ki.burning ? 'hot' : ''}">${ki.burning ? '🔥 ' : ''}${esc(ki.status)}</span>`, ki.phase && `<span>${esc(ki.phase)}</span>`,
     ki.anlage && `<span class="${ki.err ? 'err' : ''}">Anlage: ${esc(ki.anlage)}</span>`, ki.nachlegen && '<span class="warn">🪵 Nachlegen</span>'].filter(Boolean).join('');
   const sel = (key, label) => { const st = ks(it, key, 'select'); if (!st) return ''; return `<div class="field"><label class="lbl" for="ks_${key}">${esc(label)}</label><select id="ks_${key}" data-ks-select="${esc(st.entity_id)}">${(st.attributes.options || []).map(o => `<option${o === st.state ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`; };
@@ -2811,7 +2818,7 @@ function kesselBody(it){
     <span class="lbl">Wärme</span>
     <div class="ks-grid">${v('ww1_temperatur_ist', 'Warmwasser')}${v('hk1_vorlauftemperatur_ist', 'Heizkreis 1')}${v('hk2_vorlauftemperatur_ist', 'Heizkreis 2')}${v('puffer_ladezustand', 'Puffer geladen')}${v('aussentemperatur', 'Außen (Kessel)')}</div>
     <span class="lbl">Brennstoff</span>
-    <div class="ks-grid">${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}${v('verbrauch_seit_letzter_fullung', 'Verbrauch seit Füllung')}</div>
+    <div class="ks-grid">${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}${v(/verbrauch.*(letzte|fu|fü)/, 'Verbrauch seit Füllung')}</div>
     ${sel('hk1_betriebsart', 'Heizkreis 1 Betriebsart')}${sel('hk2_betriebsart', 'Heizkreis 2 Betriebsart')}
     ${upd ? `<div class="row"><button class="btn" data-act="ks-refresh" data-ent="${esc(upd.entity_id)}">⟳ Alle Kesselwerte aktualisieren</button></div>` : ''}
     <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>`;
