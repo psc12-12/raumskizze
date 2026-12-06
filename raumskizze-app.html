@@ -1954,20 +1954,19 @@ function asSay(text, cls){ asLog = asLog.filter(m => m.cls !== 'wait'); asLog.pu
 function asRun(start, input){
   return new Promise(async (resolve) => {
     let unsub = null, done = false;
-    const finish = () => { if (done) return; done = true; asBusy = false; Promise.resolve(unsub).then(u => typeof u === 'function' && u()).catch(() => {}); resolve(); };
+    let heard = null;
+    const finish = () => { if (done) return; done = true; asBusy = false; Promise.resolve(unsub).then(u => typeof u === 'function' && u()).catch(() => {}); resolve(heard); };
     asBusy = true;
-    const msg = {type:'assist_pipeline/run', start_stage:start, end_stage:asSpeak ? 'tts' : 'intent', input, conversation_id:asConv};
+    // Sprache wird nur erkannt (end_stage stt); ob der Text an die KI geht, entscheidet asStartRec erst danach
+    const msg = {type:'assist_pipeline/run', start_stage:start, end_stage:start === 'stt' ? 'stt' : asSpeak ? 'tts' : 'intent', input, conversation_id:asConv};
     if (asPipe?.id) msg.pipeline = asPipe.id;
-    if (asSpeak && !asPipe?.tts_engine && asPipeLoaded) msg.end_stage = 'intent';
+    if (start !== 'stt' && asSpeak && !asPipe?.tts_engine && asPipeLoaded) msg.end_stage = 'intent';
     try {
       unsub = await HASS.connection.subscribeMessage(ev => {
         const d = ev.data || {};
         if (ev.type === 'run-start' && start === 'stt' && asRec) asRec.handler = d.runner_data?.stt_binary_handler_id;
         else if (ev.type === 'stt-vad-end') asStopRec(false);
-        else if (ev.type === 'stt-end'){ const t = d.stt_output?.text?.trim();
-          asLog = asLog.filter(m => m.cls !== 'wait');
-          if (t){ asLog.push({who:'u', text:t}); asLog.push({who:'a', text:'…', cls:'wait'}); } else asLog.push({who:'a', text:'Ich habe nichts verstanden.', cls:'err'});
-          renderAssist(); }
+        else if (ev.type === 'stt-end'){ heard = d.stt_output?.text?.trim() || ''; }
         else if (ev.type === 'intent-end'){ const r = d.intent_output || {}; asConv = r.conversation_id || asConv;
           asSay(r.response?.speech?.plain?.speech || 'Erledigt.', r.response?.response_type === 'error' ? 'err' : ''); }
         else if (ev.type === 'tts-end' && d.tts_output?.url){ try { asAudio?.pause(); asAudio = new Audio(d.tts_output.url); asAudio.play().catch(() => {}); } catch(e){} }
@@ -1984,11 +1983,11 @@ function asErrText(code, m){
   if (/intent-failed|conversation/.test(code || '')) return 'Der Assistent konnte das nicht ausführen: ' + (m || code);
   return 'Fehler: ' + (m || code || 'unbekannt');
 }
-async function asAsk(text){
+async function asAsk(text, spoken){
   if (!HASS?.connection){ toast('Keine Verbindung zu Home Assistant.'); return; }
   if (asBusy) return;
   await asLoadPipe();
-  asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'u', text}, {who:'a', text:'…', cls:'wait'}); renderAssist();
+  asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'u', text:(spoken ? '🎤 ' : '') + text}, {who:'a', text:'…', cls:'wait'}); renderAssist();
   await asRun('intent', {text});
 }
 async function asStartRec(){
@@ -2001,18 +2000,30 @@ async function asStartRec(){
   catch(e){ asSay('Kein Zugriff aufs Mikrofon. Bitte im Browser bzw. in der App erlauben.', 'err'); return; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)({sampleRate:16000});
   const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1), queue = [];
-  asRec = {stream, ctx, src, proc, handler:null, queue, t0:Date.now()};
+  const rec = asRec = {stream, ctx, src, proc, handler:null, queue, t0:Date.now(), loud:0, lastLoud:Date.now()};
   proc.onaudioprocess = e => {
-    if (!asRec) return;
+    if (asRec !== rec) return;
     const f = e.inputBuffer.getChannelData(0), pcm = new Int16Array(f.length);
-    for (let i = 0; i < f.length; i++){ const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    let sum = 0;
+    for (let i = 0; i < f.length; i++){ const v = Math.max(-1, Math.min(1, f[i])); sum += v * v; pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    // Lautstärke mitzählen: nur wenn wirklich jemand gesprochen hat, geht der Text später an die KI
+    const rms = Math.sqrt(sum / f.length);
+    if (rms > 0.02){ rec.loud++; rec.lastLoud = Date.now(); }
     asSend(pcm.buffer);
-    if (Date.now() - asRec.t0 > 15e3) asStopRec(false);
+    const now = Date.now();
+    if (now - rec.t0 > 12e3 || (rec.loud === 0 && now - rec.t0 > 6e3) || (rec.loud > 0 && now - rec.lastLoud > 2500)) asStopRec(false);
   };
   src.connect(proc); proc.connect(ctx.destination);
   asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'a', text:'Ich höre zu …', cls:'wait'});
   renderAssist();
-  asRun('stt', {sample_rate:ctx.sampleRate});
+  const text = await asRun('stt', {sample_rate:ctx.sampleRate});
+  asStopRec(true);
+  asLog = asLog.filter(m => m.cls !== 'wait');
+  // etwa 0,4 s mit deutlicher Lautstärke = es wurde wirklich gesprochen (sonst hat die Erkennung nur Rauschen „gehört“)
+  if (text == null || sel?.kind !== 'assist'){ renderAssist(); return; }
+  if (rec.loud < 2){ asSay('Ich habe keine Sprache gehört. Bitte näher ans Handy und noch einmal versuchen.', 'err'); return; }
+  if (!text){ asSay('Ich habe nichts verstanden. Bitte noch einmal.', 'err'); return; }
+  await asAsk(text, true);
 }
 function asSend(buf){
   const r = asRec; if (!r) return;
