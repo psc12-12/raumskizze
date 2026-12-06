@@ -2612,6 +2612,22 @@ function bucketize(samples, t0, t1, n, conv){
   }
   return out;
 }
+// Lücken vor dem Beginn des gespeicherten Verlaufs (Recorder hält meist nur 10 Tage) mit Stundenwerten der Langzeitstatistik füllen
+async function fillFromStats(h, ids){
+  if (!HASS?.connection?.sendMessagePromise) return 0;
+  const firsts = h.series.map(ser => { const ts = ser.filter(x => numOr(x.s) != null).map(x => x.t); return ts.length ? Math.min(...ts) : Infinity; });
+  const need = firsts.some(f => f > h.start + 6 * 3600e3); if (!need) return 0;
+  const fin = firsts.filter(isFinite), endT = fin.length ? Math.min(h.end, Math.max(...fin)) : h.end;
+  let r;
+  try { r = await HASS.connection.sendMessagePromise({type:'recorder/statistics_during_period', start_time:new Date(h.start).toISOString(),
+    end_time:new Date(endT).toISOString(), statistic_ids:ids, period:'hour', types:['mean', 'state']}); } catch(e){ return 0; }
+  let added = 0;
+  ids.forEach((id, i) => {
+    const pts = (r?.[id] || []).map(x => ({t:typeof x.start === 'number' ? x.start : Date.parse(x.start), v:x.mean ?? x.state})).filter(x => x.v != null && x.t >= h.start && x.t < firsts[i]);
+    if (pts.length){ h.series[i] = pts.map(x => ({t:x.t, s:String(x.v)})).concat(h.series[i]); added += pts.length; }
+  });
+  return added;
+}
 // Ein Jahr: Tageswerte (Mittel, Min, Max) aus den Langzeitstatistiken von Home Assistant
 async function fetchYearStats(ids){
   const end = new Date(), start = new Date(+end - 365 * 86400e3);
@@ -2648,6 +2664,7 @@ async function loadChart(){
   }
   let h;
   try { h = await fetchHistory(c.ids, c.hours); } catch(e){ h = null; }
+  if (h && c.hours > 24) await fillFromStats(h, c.ids);
   if (enChart !== c || !$('#chBox')) return;
   if (!h){ $('#chBox').innerHTML = '<p class="note">Der Verlauf konnte nicht geladen werden.</p>'; return; }
   const power = c.ids.length > 1 || chartIsPower();
