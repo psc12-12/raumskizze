@@ -2811,7 +2811,7 @@ function kesselBody(it){
     <span class="lbl">Wärme</span>
     <div class="ks-grid">${v('ww1_temperatur_ist', 'Warmwasser')}${v('hk1_vorlauftemperatur_ist', 'Heizkreis 1')}${v('hk2_vorlauftemperatur_ist', 'Heizkreis 2')}${v('puffer_ladezustand', 'Puffer geladen')}${v('aussentemperatur', 'Außen (Kessel)')}</div>
     <span class="lbl">Brennstoff</span>
-    <div class="ks-grid">${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}</div>
+    <div class="ks-grid">${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}${v('verbrauch_seit_letzter_fullung', 'Verbrauch seit Füllung')}</div>
     ${sel('hk1_betriebsart', 'Heizkreis 1 Betriebsart')}${sel('hk2_betriebsart', 'Heizkreis 2 Betriebsart')}
     ${upd ? `<div class="row"><button class="btn" data-act="ks-refresh" data-ent="${esc(upd.entity_id)}">⟳ Alle Kesselwerte aktualisieren</button></div>` : ''}
     <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>`;
