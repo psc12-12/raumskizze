@@ -3836,7 +3836,9 @@ function updateRollos(){
     el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
     const cs = coverObj(it), tx = el.lastChild;
     const off = (HASS && !cs) || (!HASS && it.type === 'bild');
-    const shown = useMode ? (off ? 'nicht zugeordnet' : `${pos} %`) : txt;
+    // Voll offen / ganz zu als Wort, nur Zwischenstellungen in Prozent
+    const mv = cs?.state === 'opening' ? 'öffnet …' : cs?.state === 'closing' ? 'schließt …' : '';
+    const shown = useMode ? (off ? 'nicht zugeordnet' : mv || (pos >= 100 ? 'offen' : pos <= 0 || cs?.state === 'closed' ? 'geschlossen' : `${pos} %`)) : txt;
     if (tx.textContent !== shown) tx.textContent = shown;
     const closed = !off && (cs ? (cs.state === 'closed' || pos <= 0) : pos <= 0);
     el.classList.toggle('off', off); el.classList.toggle('closed', closed); el.classList.toggle('open', !off && !closed);
