@@ -988,17 +988,18 @@ function deviceTempSensor(entityId){
 function heatInfo(it){
   const s = HASS && it.entity ? HASS.states[it.entity] : null; if (!s) return null;
   const a = s.attributes, unit = HASS.config?.unit_system?.temperature || '°C';
-  const offline = s.state === 'unavailable' || s.state === 'unknown';
+  // Heizkörper laufen über ein Gateway: „nicht erreichbar“ in HA heißt hier nicht, dass sie aus sind – daher kein „offline“
+  const offline = false;
   if (s.entity_id.startsWith('climate.')){
     const action = a.hvac_action || (s.state === 'off' ? 'off' : null);
     let cur = numOr(a.current_temperature), src = null;
-    if (cur == null && !offline){ const t = deviceTempSensor(s.entity_id); if (t){ cur = +t.state; src = t.entity_id; } }
+    if (cur == null){ const t = deviceTempSensor(s.entity_id); if (t){ cur = +t.state; src = t.entity_id; } }
     return {climate:true, name:a.friendly_name, cur, src, offline, target:numOr(a.temperature), action, mode:s.state, unit,
             step:numOr(a.target_temp_step) || 0.5, min:numOr(a.min_temp) ?? 5, max:numOr(a.max_temp) ?? 30};
   }
   return {climate:false, name:a.friendly_name, cur:numOr(s.state), offline, unit:a.unit_of_measurement || unit};
 }
-const heatText = hi => hi.offline ? 'offline' : hi.cur == null ? (hi.climate && hi.target != null ? `Soll ${fmt(hi.target, 1)} °` : 'kein Messwert') : fmtT(hi.cur, hi.unit);
+const heatText = hi => hi.cur == null ? (hi.climate && hi.target != null ? `Soll ${fmt(hi.target, 1)} °` : '–') : fmtT(hi.cur, hi.unit);
 const fmtT = (v, u='°C') => v == null ? '–' : `${fmt(v,1)} ${u}`;
 function heatStatus(h){
   if (!h) return '';
@@ -2915,6 +2916,7 @@ function checkHealth(){
     const ign = new Set(state.healthIgnore || []);
     for (const [id, roles] of usedEntities()){
       if (ign.has(id)) continue;
+      if (roles.every(r => r.startsWith('Heizkörper'))) continue;   // Heizkörper über Gateway: nicht als Fehler melden
       total++;
       const st = hass.states[id];
       const name = st?.attributes.friendly_name || id;
