@@ -265,6 +265,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .camt{overflow:hidden;padding:0;background:#000;border-radius:14px;cursor:pointer}
 .camt img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .camt .cname{position:absolute;left:8px;bottom:6px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
+.camt .clive.idle{background:rgba(20,24,28,.62);font-weight:600;letter-spacing:0}
+.camt.motion{outline:3px solid #e5483b;outline-offset:-1px}
 .camt .clive{position:absolute;left:8px;top:6px;color:#fff;font-size:10px;font-weight:700;letter-spacing:.06em;background:rgba(214,59,47,.9);padding:1px 6px;border-radius:4px;pointer-events:none}
 .camt .rz{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;
   background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.85) 58%,transparent 58%,transparent 70%,rgba(255,255,255,.85) 70%,rgba(255,255,255,.85) 78%,transparent 78%)}
@@ -3125,12 +3127,33 @@ function updateCamTiles(){
     const off = st.state === 'unavailable';
     el.querySelector('.cmsg').textContent = off ? 'Kamera nicht erreichbar' : '';
     el.querySelector('.clive').style.display = off ? 'none' : '';
-    const bat = camBattery(ent), every = bat != null ? CAM_BAT_TILE_MS : 10000;
-    if (pic && !off && useMode && !document.hidden){ const img = el.querySelector('img'); const u = pic + (pic.includes('?') ? '&' : '?') + '_t=' + Math.floor(Date.now() / every); if (img.getAttribute('src') !== u) img.src = u; }
-    el.querySelector('.clive').textContent = bat != null ? `🔋 ${fmt(bat, 0)} %` : 'LIVE';
+    const bat = camBattery(ent), mo = camMotion(ent), lv = el.querySelector('.clive'), img = el.querySelector('img');
+    // Mit Bewegungsmelder: Bild nur bei Bewegung neu laden (währenddessen alle paar Sekunden), sonst stehen lassen
+    let key, badge, idle = false;
+    if (mo.ids.length){
+      key = mo.active ? 'm' + Math.floor(Date.now() / (bat != null ? 6000 : 2500)) : 'l' + mo.last;
+      badge = mo.active ? '● Bewegung' : mo.last ? 'Bewegung ' + agoShort(mo.last) : 'keine Bewegung';
+      idle = !mo.active;
+    } else { key = 't' + Math.floor(Date.now() / (bat != null ? CAM_BAT_TILE_MS : 10000)); badge = 'LIVE'; }
+    if (pic && !off && useMode && !document.hidden && (el._camKey !== key || el._camEnt !== ent || !img.getAttribute('src'))){
+      el._camKey = key; el._camEnt = ent; img.src = pic + (pic.includes('?') ? '&' : '?') + '_t=' + Date.now();
+    }
+    el.classList.toggle('motion', !!mo.active && !off);
+    lv.classList.toggle('idle', idle);
+    lv.textContent = (bat != null ? `🔋 ${fmt(bat, 0)} % · ` : '') + badge;
   });
 }
-setInterval(updateCamTiles, 5000);
+setInterval(updateCamTiles, 2000);
+// Bewegungsmelder der Kamera: binäre Sensoren am selben Gerät (Bewegung, Person, Fahrzeug, Linie, Einbruch …)
+const MOTION_RE = /motion|bewegung|person|human|mensch|vehicle|fahrzeug|\bpet\b|tier|line_?crossing|linien|intrusion|einbruch|field_detection|bereich|doorbell|klingel|ring/i;
+function camMotion(ent){
+  const devs = [ent, ...camSiblings(ent)].flatMap(camDevice);
+  const ids = [...new Set(devs.filter(e => e.dom === 'binary_sensor' && (['motion', 'occupancy', 'moving', 'presence'].includes(e.st.attributes.device_class) || MOTION_RE.test(e.id + ' ' + e.name))).map(e => e.id))];
+  let active = false, last = 0;
+  for (const id of ids){ const st = HASS.states[id]; if (!st) continue; if (st.state === 'on') active = true; const t = Date.parse(st.last_changed); if (t > last) last = t; }
+  return {ids, active, last};
+}
+function agoShort(t){ const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'gerade' : m < 60 ? `vor ${m} min` : m < 1440 ? `vor ${Math.round(m / 60)} h` : `vor ${Math.round(m / 1440)} T`; }
 setTimeout(updateCamTiles, 1500);
 ['cam1', 'cam2'].forEach((id, slot) => {
   const el = $('#' + id);
