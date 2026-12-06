@@ -247,7 +247,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app.use .rlabel.rl.lblx .ic{display:none}
 .app.use .rlabel.rl.lblx .tx{background:none;box-shadow:none;color:#fff;font-family:var(--f-display);font-size:13px;font-weight:700;letter-spacing:.02em;text-shadow:0 0 3px #000,0 0 6px #000,0 1px 2px #000;pointer-events:none}
 .app.use .rlabel.rl.lblx{pointer-events:none}
-#waste{display:none!important}
 .pv.pill{padding:4px 14px 4px 6px;border-radius:999px;gap:6px}
 .pv.pill svg{width:38px;height:31px}
 .pv.pill .pt b{font-size:16px}
@@ -297,6 +296,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .waste .wt b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .waste .wt small{color:var(--muted);font-size:12px}
 .waste .dots{margin-left:auto;display:flex;gap:4px}
+.waste.side{gap:8px;padding:6px 10px;overflow:hidden}
+.waste.side .dots{position:absolute;top:7px;right:8px;margin:0}
+.pv .pt b{white-space:nowrap}
+.waste.side .em{font-size:18px}.waste.side .wt b{font-size:13px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}.waste.side .wt small{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .waste.soon{background:var(--warn-soft);border-color:var(--warn)}
 .waste.soon .wt b{color:var(--warn)}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
@@ -2277,14 +2280,15 @@ const dShort = d => d.toLocaleDateString('de-DE', {weekday:'short', day:'numeric
 function renderWaste(){
   const box = $('#waste'), tb = $('#tbWaste');
   if (!wasteCalendars().length){ box.hidden = true; tb.hidden = true; return; }
-  box.hidden = false; tb.hidden = false; $('#topbar').hidden = false;
+  box.hidden = false; tb.hidden = true;
   const t = today0(), next = wasteEvents.find(e => e.date >= t);
   if (!next){ $('#wasteT').textContent = wasteFetched ? 'Keine Abfuhr in Sicht' : 'Müllkalender'; $('#wasteS').textContent = ''; $('#wasteDots').innerHTML = ''; box.classList.remove('soon');
     $('#tbWasteT').textContent = '🗑️ ' + $('#wasteT').textContent; $('#tbWasteDot').style.display = 'none'; tb.classList.remove('soon'); return; }
   const same = wasteEvents.filter(e => +e.date === +next.date);
   const title = `${same.map(e => e.name).join(' + ')} · ${relDay(next.date)}`;
-  if ($('#wasteT').textContent !== title) $('#wasteT').textContent = title;
-  $('#wasteS').textContent = dShort(next.date);
+  const nm = same.map(e => e.name).join(' + ');
+  if ($('#wasteT').textContent !== nm) $('#wasteT').textContent = nm;
+  $('#wasteS').textContent = relDay(next.date); $('#wasteS').title = dShort(next.date);
   $('#wasteDots').innerHTML = same.map(e => `<span class="dot" style="background:${e.color}"></span>`).join('');
   box.classList.toggle('soon', (next.date - t) / dayMs <= 1);
   box.setAttribute('aria-label', `Nächste Abfuhr: ${title}. Müllkalender öffnen`);
@@ -3363,6 +3367,8 @@ let wdrag = null;
 function layoutWidgets(){
   const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
   const width = Math.max(220, Math.min(420, W - 32 - 56));
+  const wasteEl = $('#waste'), pvEl = $('#pv'), besidePv = !wasteEl.hidden && !pvEl.hidden;
+  const pvW = besidePv ? Math.round(Math.max(150, (width - 8) * 0.6)) : width;
   $('#pv').classList.remove('pill'); $('#vac').classList.add('pill');
   $('#topbar').classList.toggle('open', wxOpen);
   let y = 12, bx = 16;
@@ -3371,7 +3377,7 @@ function layoutWidgets(){
   for (const id of WIDGETS){
     const el = $('#' + id); if (!el || el.hidden) continue;
     const pill = id === 'topbar' || id === 'vac', isCam = id === 'cam1' || id === 'cam2';
-    if (!isCam) el.style.width = pill ? 'auto' : width + 'px';
+    if (!isCam) el.style.width = pill ? 'auto' : (id === 'pv' ? pvW : width) + 'px';
     if (wdrag?.el === el || el._resizing){ continue; }
     const p = state.wpos?.[id];
     let x = 16, yy;
@@ -3386,6 +3392,16 @@ function layoutWidgets(){
     x = Math.min(Math.max(0, x), Math.max(0, W - el.offsetWidth)); yy = Math.min(Math.max(0, yy), Math.max(0, H - el.offsetHeight));
     el._x = x; el._y = yy;
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(yy)}px)`;
+  }
+  // Müllkalender rechts neben der Solar-Kachel (wandert mit, wenn sie verschoben wird)
+  if (!wasteEl.hidden){
+    wasteEl.classList.add('side');
+    let wx, wy, ww;
+    if (besidePv){ ww = Math.max(120, width - pvW - 8); wx = (pvEl._x ?? 16) + pvEl.offsetWidth + 8; wy = pvEl._y ?? 0;
+      if (wx + ww > W - 4){ ww = Math.max(110, W - 4 - wx); } wasteEl.style.height = pvEl.offsetHeight + 'px'; }
+    else { ww = Math.min(240, width); wx = 16; wy = H - 60 - 14 - camOff; wasteEl.style.height = ''; }
+    wasteEl.style.width = ww + 'px';
+    wasteEl.style.transform = `translate(${Math.round(wx)}px, ${Math.round(wy)}px)`;
   }
 }
 for (const id of WIDGETS){
@@ -3406,6 +3422,7 @@ window.addEventListener('pointermove', e => {
   const W = stage.clientWidth, H = stage.clientHeight, el = wdrag.el;
   const x = Math.min(Math.max(0, wdrag.ox + dx), W - el.offsetWidth), y = Math.min(Math.max(0, wdrag.oy + dy), H - el.offsetHeight);
   el._x = x; el._y = y; el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  if (wdrag.id === 'pv') layoutWidgets();
 });
 function endWidgetDrag(e){
   if (!wdrag || e.pointerId !== wdrag.pid) return;
