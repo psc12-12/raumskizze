@@ -380,6 +380,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .ch-grid{stroke:var(--line);stroke-width:1}
 .ch-ax{fill:var(--muted);font-size:9px;font-family:var(--f-body)}
 .ch-line{fill:none;stroke:#e89a00;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:chdraw 1.4s ease-out forwards}
+.ch-band{fill:#f5b400;opacity:.18}
 .ch-area{opacity:0;animation:chfade .9s .5s ease-out forwards}
 .ch-dot{fill:#e89a00;opacity:0;animation:chfade .3s 1.3s forwards}
 .ch-dot2{fill:none;stroke:#e89a00;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center;animation:chping 1.8s 1.4s ease-out infinite}
@@ -2561,11 +2562,12 @@ var enChart = null;
 function chartShellHtml(){
   const c = enChart;
   return `<div class="ch-top"><button class="btn" data-act="en-back">‹ Zurück</button>
-      <div class="ch-seg" role="group" aria-label="Zeitraum">${[[24,'24 h'],[168,'7 Tage'],[720,'30 Tage']].map(([h,l]) => `<button type="button" data-act="en-range" data-h="${h}" class="${c.hours===h?'on':''}" aria-pressed="${c.hours===h}">${l}</button>`).join('')}</div></div>
+      <div class="ch-seg" role="group" aria-label="Zeitraum">${[[24,'24 h'],[168,'7 Tage'],[720,'30 Tage'],[8760,'1 Jahr']].map(([h,l]) => `<button type="button" data-act="en-range" data-h="${h}" class="${c.hours===h?'on':''}" aria-pressed="${c.hours===h}">${l}</button>`).join('')}</div></div>
     <div class="ch-title">${esc(c.title)}</div>
     <div class="ch-now" id="chNow">${esc(chartNowText())}</div>
     <div id="chBox"><p class="note">Verlauf wird geladen …</p></div>
-    <div class="ch-stats" id="chStats"></div>`;
+    <div class="ch-stats" id="chStats"></div>
+    <p class="note" id="chNote"></p>`;
 }
 function chartIsPower(){ return enChart.ids.every(id => { const st = HASS?.states[id]; return st && toW(st) != null; }); }
 function chartNowText(){
@@ -2610,8 +2612,40 @@ function bucketize(samples, t0, t1, n, conv){
   }
   return out;
 }
+// Ein Jahr: Tageswerte (Mittel, Min, Max) aus den Langzeitstatistiken von Home Assistant
+async function fetchYearStats(ids){
+  const end = new Date(), start = new Date(+end - 365 * 86400e3);
+  const r = await HASS.connection.sendMessagePromise({type:'recorder/statistics_during_period', start_time:start.toISOString(), end_time:end.toISOString(),
+    statistic_ids:ids, period:'day', types:['mean', 'min', 'max', 'state']});
+  return {start:+start, end:+end, rows:ids.map(id => (r?.[id] || []).map(x => ({t:typeof x.start === 'number' ? x.start : Date.parse(x.start),
+    v:x.mean ?? x.state ?? null, lo:x.min ?? x.mean ?? x.state ?? null, hi:x.max ?? x.mean ?? x.state ?? null})))};
+}
+async function loadYearChart(c){
+  let y = null;
+  try { y = await fetchYearStats(c.ids); } catch(e){}
+  if (enChart !== c || !$('#chBox')) return true;
+  if (!y || !y.rows.some(r => r.length)) return false;
+  const power = c.ids.length > 1 || chartIsPower();
+  const unit = power ? 'W' : (HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
+  const N = 365, day = 86400e3, k0 = t => Math.floor((t - y.start) / day);
+  const vals = new Array(N).fill(null), lows = new Array(N).fill(null), highs = new Array(N).fill(null);
+  y.rows.forEach((row, idx) => {
+    const u = String(HASS.states[c.ids[idx]]?.attributes.unit_of_measurement || '').trim(), f = power ? (u === 'kW' ? 1000 : u === 'MW' ? 1e6 : 1) : 1;
+    for (const x of row){ const k = k0(x.t); if (k < 0 || k >= N || x.v == null) continue;
+      vals[k] = (vals[k] ?? 0) + x.v * f; lows[k] = (lows[k] ?? 0) + x.lo * f; highs[k] = (highs[k] ?? 0) + x.hi * f; }
+  });
+  drawChart(vals, y.start, y.end, unit, power, c.ids.length === 1 ? {lows, highs} : null);
+  if ($('#chNote')) $('#chNote').textContent = c.ids.length === 1 ? 'Tageswerte: Linie = Tagesmittel, Fläche = Tages-Minimum bis -Maximum.' : 'Tagesmittel der letzten 12 Monate.';
+  return true;
+}
 async function loadChart(){
   const c = enChart; if (!c) return;
+  if (c.hours >= 8760){
+    if (await loadYearChart(c)) return;
+    if (enChart !== c || !$('#chBox')) return;
+    // Keine Langzeitstatistik für diesen Wert: so weit zurück zeigen, wie der Verlauf reicht
+    $('#chNote') && ($('#chNote').textContent = 'Für diesen Wert führt Home Assistant keine Langzeitstatistik – angezeigt wird der gespeicherte Verlauf.');
+  }
   let h;
   try { h = await fetchHistory(c.ids, c.hours); } catch(e){ h = null; }
   if (enChart !== c || !$('#chBox')) return;
@@ -2636,10 +2670,11 @@ async function loadChart(){
   const vals = new Array(N).fill(null).map((_, k) => { let any = false, sum = 0; for (const r of rows){ if (r[k] != null){ any = true; sum += r[k]; } } return any ? sum : null; });
   drawChart(vals, h.start, h.end, unit, power);
 }
-function drawChart(vals, t0, t1, unit, power){
+function drawChart(vals, t0, t1, unit, power, band){
   const W = 320, H = 170, L = 46, R = 10, T = 10, B = 22, n = vals.length;
   const nums = vals.filter(v => v != null);
   let lo = Math.min(...nums), hi = Math.max(...nums);
+  if (band){ const bl = band.lows.filter(v => v != null), bh = band.highs.filter(v => v != null); if (bl.length) lo = Math.min(lo, ...bl); if (bh.length) hi = Math.max(hi, ...bh); }
   if (power || unit === '%') lo = Math.min(0, lo);
   if (unit === '%') hi = Math.max(hi, Math.min(100, hi * 1.1));
   if (hi === lo){ hi += 1; lo -= power ? 0 : 1; }
@@ -2650,9 +2685,12 @@ function drawChart(vals, t0, t1, unit, power){
   vals.forEach((v, k) => { if (v == null) return; d += (first < 0 ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1) + ' '; if (first < 0) first = k; lastK = k; });
   const area = `${d}L${X(lastK).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} L${X(first).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} Z`;
   const yt = [lo, (lo + hi) / 2, hi].map(v => `<line class="ch-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="ch-ax" x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${esc(fv(v))}</text>`).join('');
-  const span = t1 - t0, xt = [0, 1, 2, 3].map(i => {
+  let bandD = '';
+  if (band){ const pts = vals.map((v, k) => band.highs[k] != null && band.lows[k] != null ? k : -1).filter(k => k >= 0);
+    if (pts.length > 1) bandD = 'M' + pts.map(k => `${X(k).toFixed(1)} ${Y(band.highs[k]).toFixed(1)}`).join(' L') + ' L' + pts.reverse().map(k => `${X(k).toFixed(1)} ${Y(band.lows[k]).toFixed(1)}`).join(' L') + ' Z'; }
+  const span = t1 - t0, year = span > 60 * 86400e3, xt = [0, 1, 2, 3].map(i => {
     const t = t0 + span * (i + 0.5) / 4, dd = new Date(t);
-    const l = span <= 48 * 3600e3 ? dd.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : dd.toLocaleDateString('de-DE', {weekday:'short', day:'numeric', month:'numeric'});
+    const l = span <= 48 * 3600e3 ? dd.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : year ? dd.toLocaleDateString('de-DE', {month:'short', year:'2-digit'}) : dd.toLocaleDateString('de-DE', {weekday:'short', day:'numeric', month:'numeric'});
     const x = L + (W - L - R) * (i + 0.5) / 4;
     return `<text class="ch-ax" x="${x.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`;
   }).join('');
@@ -2660,7 +2698,7 @@ function drawChart(vals, t0, t1, unit, power){
   $('#chBox').innerHTML = `<svg class="ch-svg" id="chSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf, aktuell ${esc(fv(lv))}">
     <defs><linearGradient id="chGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5b400" stop-opacity=".45"/><stop offset="1" stop-color="#f5b400" stop-opacity="0"/></linearGradient></defs>
     ${yt}${xt}
-    <path class="ch-area" d="${area}" fill="url(#chGrad)"/>
+    ${bandD ? `<path class="ch-band" d="${bandD}"/>` : `<path class="ch-area" d="${area}" fill="url(#chGrad)"/>`}
     <path class="ch-line" d="${d}" pathLength="1"/>
     <circle class="ch-dot" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
     <circle class="ch-dot2" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
@@ -2668,7 +2706,8 @@ function drawChart(vals, t0, t1, unit, power){
     <g class="ch-tip" id="chTip" visibility="hidden"><rect rx="4" height="16"/><text y="11"></text></g>
   </svg>`;
   const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
-  $('#chStats').innerHTML = `<div><small class="lbl">Min</small><b>${esc(fv(Math.min(...nums)))}</b></div><div><small class="lbl">Max</small><b>${esc(fv(Math.max(...nums)))}</b></div><div><small class="lbl">Ø</small><b>${esc(fv(avg))}</b></div>`;
+  const bLo = band ? band.lows.filter(v => v != null) : [], bHi = band ? band.highs.filter(v => v != null) : [];
+  $('#chStats').innerHTML = `<div><small class="lbl">Min</small><b>${esc(fv(Math.min(...(bLo.length ? bLo : nums))))}</b></div><div><small class="lbl">Max</small><b>${esc(fv(Math.max(...(bHi.length ? bHi : nums))))}</b></div><div><small class="lbl">Ø</small><b>${esc(fv(avg))}</b></div>`;
   // Antippen/Ziehen im Diagramm zeigt den Wert zu diesem Zeitpunkt
   const svg = $('#chSvg'), cur = $('#chCur'), tip = $('#chTip');
   const show = ev => {
@@ -2676,7 +2715,7 @@ function drawChart(vals, t0, t1, unit, power){
     const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / (W - L - R) * n - 0.5)));
     const v = vals[k]; if (v == null) return;
     const t = new Date(t0 + span * (k + 0.5) / n);
-    const lbl = `${span <= 48 * 3600e3 ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : t.toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'})} · ${fv(v)}`;
+    const lbl = `${span <= 48 * 3600e3 ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : year ? t.toLocaleDateString('de-DE', {day:'numeric', month:'short'}) : t.toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'})} · ${fv(v)}${band && band.lows[k] != null ? ` (${fv(band.lows[k])}–${fv(band.highs[k])})` : ''}`;
     cur.setAttribute('x1', X(k)); cur.setAttribute('x2', X(k)); cur.setAttribute('visibility', 'visible');
     const tx = tip.querySelector('text'); tx.textContent = lbl;
     const tw = lbl.length * 5.6 + 10, px = Math.min(W - R - tw, Math.max(L, X(k) - tw / 2)), py = Math.max(T, Y(v) - 24);
