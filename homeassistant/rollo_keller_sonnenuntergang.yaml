@@ -1,0 +1,15 @@
+alias: Rollos Keller bei Sonnenuntergang schließen
+description: Schließt alle Rollos im Untergeschoss bei Sonnenuntergang.
+mode: single
+triggers:
+  - trigger: sun
+    event: sunset
+    offset: "00:00:00"
+conditions: []
+actions:
+  - action: cover.close_cover
+    target:
+      entity_id:
+        - cover.ug_bad
+        - cover.ug_flugel
+        - cover.ug_schrankraum
