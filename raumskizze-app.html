@@ -2024,11 +2024,36 @@ function asErrText(code, m){
   if (/intent-failed|conversation/.test(code || '')) return 'Der Assistent konnte das nicht ausführen: ' + (m || code);
   return 'Fehler: ' + (m || code || 'unbekannt');
 }
+// Rollo-Befehle erledigt die Raumskizze selbst – eindeutig und ohne dass die KI „öffnen“ und „schließen“ verwechseln kann
+function asRolloCmd(text){
+  const t = ' ' + text.toLowerCase().replace(/[.!,]/g, ' ') + ' ';
+  if (!/rollo|roll+(a|ä)den|jalousie|beschattung/.test(t)) return null;
+  if (/\?|%|prozent|halb|position|^\s*(sind|ist|welche|wie|was|wann|warum)\b/.test(t)) return null;   // Fragen und Teilpositionen → KI
+  const op = /öffne|oeffne|\bauf\b|aufmachen|aufziehen|\bhoch|\brauf\b|herauf|hinauf/.test(t), cl = /schlie(ß|ss)|\bzu\b|zumachen|runter|herunter|hinunter|\bab\b|ablassen/.test(t);
+  if (op === cl) return null;
+  const ids = allRolloEntities(); if (!ids.length) return null;
+  const strip = x => x.toLowerCase().replace(/rollo(s)?|roll+(a|ä)den|jalousie(n)?|beschattung/g, ' ');
+  const names = id => { const st = HASS.states[id], e = HASS.entities?.[id], dev = e?.device_id && HASS.devices?.[e.device_id], area = HASS.areas?.[e?.area_id || dev?.area_id]?.name || '';
+    return strip((st?.attributes.friendly_name || '') + ' ' + area + ' ' + id.replace('cover.', '').replace(/_/g, ' ')).split(/\s+/).filter(w => w.length >= 3); };
+  let hit = ids.filter(id => names(id).some(w => t.includes(' ' + w) || t.includes(w + ' ')));
+  if (!hit.length){ if (/\balle\b|rollos|roll+(a|ä)den\b|jalousien/.test(t)) hit = ids; else return {ask:true}; }
+  return {open:op, ids:hit, name:hit.length === 1 ? (HASS.states[hit[0]]?.attributes.friendly_name || hit[0]) : ''};
+}
 async function asAsk(text, spoken){
   if (!HASS?.connection){ toast('Keine Verbindung zu Home Assistant.'); return; }
   if (asBusy) return;
   await asLoadPipe();
   asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'u', text:(spoken ? '🎤 ' : '') + text}, {who:'a', text:'…', cls:'wait'}); renderAssist();
+  const rc = HASS ? asRolloCmd(text) : null;
+  if (rc){
+    let reply;
+    if (rc.ask) reply = 'Welches Rollo meinst du? Sag z. B. „Rollo Küche öffnen“ oder „Alle Rollos schließen“.';
+    else { haCall('cover', rc.open ? 'open_cover' : 'close_cover', {entity_id:rc.ids});
+      reply = rc.name ? `${rc.name} fährt ${rc.open ? 'hoch' : 'runter'}.` : `${rc.ids.length} Rollos fahren ${rc.open ? 'hoch' : 'runter'}.`; }
+    asSay(reply, rc.ask ? '' : 'done');
+    if (asSpeak && asPipe?.tts_engine) await asRun('tts', {text:reply});
+    return;
+  }
   await asRun('intent', {text});
 }
 async function asStartRec(){
