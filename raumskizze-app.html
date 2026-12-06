@@ -122,6 +122,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .as-in .round.go{background:var(--accent);border-color:var(--accent);color:#fff}
 .as-in .round.rec{background:#e5483b;border-color:#e5483b;animation:micPulse 1.2s ease-in-out infinite}
 .as-chips{display:flex;gap:6px;flex-wrap:wrap}.as-chips button{font-size:12.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.as-play{border:0;background:none;padding:0 0 0 4px;font-size:15px;cursor:pointer;vertical-align:middle}.as-play.hot{animation:micPulse 1.2s ease-in-out infinite;border-radius:50%}
 .as-opt{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 .lamp.ok{background:radial-gradient(circle at 35% 30%,#b7ffcf,#1fb85a 55%,#0e7a37);box-shadow:0 0 0 2px rgba(31,184,90,.25),0 0 14px 3px rgba(31,184,90,.65)}
 .lamp.warn{background:radial-gradient(circle at 35% 30%,#fff1b8,#e8a815 55%,#a06c00);box-shadow:0 0 0 2px rgba(232,168,21,.3),0 0 12px 3px rgba(232,168,21,.6)}
@@ -1192,9 +1193,10 @@ insp.addEventListener('click', e => {
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
   if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
-  if (act === 'as-mic'){ asRec ? asStopRec(false) : asStartRec(); return; }
-  if (act === 'as-send'){ const i = $('#asText'); if (i?.value.trim()){ asAsk(i.value.trim()); i.value = ''; } return; }
-  if (act === 'as-chip'){ asAsk(b.textContent); return; }
+  if (act === 'as-play'){ const m = asLog[+b.dataset.i]; asUnlocked = true; asPlay(m); return; }
+  if (act === 'as-mic'){ asUnlock(); asRec ? asStopRec(false) : asStartRec(); return; }
+  if (act === 'as-send'){ asUnlock(); const i = $('#asText'); if (i?.value.trim()){ asAsk(i.value.trim()); i.value = ''; } return; }
+  if (act === 'as-chip'){ asUnlock(); asAsk(b.textContent); return; }
   if (act === 'as-new'){ asLog = []; asConv = null; renderAssist(); return; }
   if (act === 'wp-src'){
     const d = $('.wp-src'); if (d){ d.open = true; d.scrollIntoView({behavior:'smooth', block:'end'}); setTimeout(() => $('#wpHum')?.focus(), 400); }
@@ -1913,7 +1915,24 @@ setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wx
 setTimeout(renderWxHint, 2500);
 
 /* ---------- Sprachassistent (Home Assistant Assist) ---------- */
-var asLog = [], asConv = null, asRec = null, asBusy = false, asPipe = null, asPipeLoaded = false, asAudio = null;
+var asLog = [], asConv = null, asRec = null, asBusy = false, asPipe = null, asPipeLoaded = false, asAudio = null, asUnlocked = false;
+// Handys spielen Ton nur nach einem Fingertipp ab: beim Tippen einmal Stille abspielen, danach darf dasselbe Audio-Element die Antwort abspielen
+const AS_SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YZABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+function asUnlock(){
+  try {
+    if (!asAudio) asAudio = new Audio();
+    if (asUnlocked) return;
+    asAudio.src = AS_SILENT; asAudio.play().then(() => { asUnlocked = true; }).catch(() => {});
+  } catch(e){}
+}
+function asPlay(m){
+  if (!m?.audio) return;
+  try {
+    if (!asAudio) asAudio = new Audio();
+    asAudio.pause(); asAudio.src = m.audio; m.blocked = false;
+    asAudio.play().catch(err => { m.blocked = true; renderAssist(); toast('Ton wurde blockiert – tippe auf 🔊 bei der Antwort.'); });
+  } catch(e){ m.blocked = true; renderAssist(); }
+}
 let asSpeak = true; try { asSpeak = localStorage.getItem('raumskizze-speak') !== '0'; } catch(e){}
 const asCanMic = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia);
 async function asLoadPipe(){
@@ -1926,7 +1945,7 @@ async function asLoadPipe(){
 }
 function asLogHtml(){
   if (!asLog.length) return `<div class="m a">Hallo! Tippe auf 🎤 und sprich, oder schreib unten. Zum Beispiel „Schließe alle Rollos“ oder „Wie warm ist es im Kinderzimmer?“</div>`;
-  return asLog.map(m => `<div class="m ${m.who}${m.cls ? ' ' + m.cls : ''}">${esc(m.text)}</div>`).join('');
+  return asLog.map((m, i) => `<div class="m ${m.who}${m.cls ? ' ' + m.cls : ''}">${esc(m.text)}${m.audio ? ` <button class="as-play${m.blocked ? ' hot' : ''}" data-act="as-play" data-i="${i}" aria-label="Antwort anhören">🔊</button>` : ''}</div>`).join('');
 }
 function assistHtml(){
   const noStt = asPipeLoaded && !asPipe?.stt_engine, mic = asCanMic() && !noStt;
@@ -1939,6 +1958,7 @@ function assistHtml(){
       <input id="asText" type="text" enterkeyhint="send" placeholder="${asRec ? 'Ich höre zu …' : 'Frag etwas …'}" autocomplete="off">
       <button class="round go" data-act="as-send" aria-label="Senden">➤</button></div>
     ${why ? `<p class="note">${why}</p>` : ''}
+    ${asSpeak && asPipeLoaded && asPipe && !asPipe.tts_engine ? `<p class="note">Für „${esc(asPipe.name || 'den Assistenten')}“ ist keine Sprachausgabe eingerichtet: Einstellungen → Sprachassistenten → Assistent öffnen → „Text-zu-Sprache“ wählen.</p>` : ''}
     <label class="as-opt"><input type="checkbox" id="asSpeak"${asSpeak ? ' checked' : ''}> Antworten vorlesen</label>`;
 }
 function renderAssist(){
@@ -1969,7 +1989,7 @@ function asRun(start, input){
         else if (ev.type === 'stt-end'){ heard = d.stt_output?.text?.trim() || ''; }
         else if (ev.type === 'intent-end'){ const r = d.intent_output || {}; asConv = r.conversation_id || asConv;
           asSay(r.response?.speech?.plain?.speech || 'Erledigt.', r.response?.response_type === 'error' ? 'err' : ''); }
-        else if (ev.type === 'tts-end' && d.tts_output?.url){ try { asAudio?.pause(); asAudio = new Audio(d.tts_output.url); asAudio.play().catch(() => {}); } catch(e){} }
+        else if (ev.type === 'tts-end' && d.tts_output?.url){ const m = [...asLog].reverse().find(x => x.who === 'a' && x.cls !== 'wait'); if (m){ m.audio = d.tts_output.url; renderAssist(); asPlay(m); } }
         else if (ev.type === 'error'){ asStopRec(true); asSay(asErrText(d.code, d.message), 'err'); finish(); }
         else if (ev.type === 'run-end') finish();
       }, msg);
@@ -1994,7 +2014,7 @@ async function asStartRec(){
   if (asBusy || asRec || !HASS?.connection) return;
   await asLoadPipe();
   if (!asCanMic() || !asPipe?.stt_engine){ select({kind:'assist'}); return; }
-  try { asAudio?.pause(); } catch(e){}
+  try { if (asAudio && !asAudio.src.startsWith('data:')) asAudio.pause(); } catch(e){}
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}}); }
   catch(e){ asSay('Kein Zugriff aufs Mikrofon. Bitte im Browser bzw. in der App erlauben.', 'err'); return; }
@@ -2038,11 +2058,11 @@ function asStopRec(abort){
   if (!abort && asLog.at(-1)?.cls === 'wait') asLog[asLog.length - 1].text = '…';
   renderAssist();
 }
-$('#btnMic').onclick = () => {
+$('#btnMic').onclick = () => { asUnlock();
   if (sel?.kind === 'assist'){ asRec ? asStopRec(false) : (asCanMic() && asPipe?.stt_engine ? asStartRec() : $('#asText')?.focus()); return; }
   select({kind:'assist'}); asLoadPipe().then(() => { if (asCanMic() && asPipe?.stt_engine) asStartRec(); });
 };
-insp.addEventListener('keydown', e => { if (e.target.id === 'asText' && e.key === 'Enter' && e.target.value.trim()){ e.preventDefault(); asAsk(e.target.value.trim()); e.target.value = ''; } });
+insp.addEventListener('keydown', e => { if (e.target.id === 'asText' && e.key === 'Enter' && e.target.value.trim()){ e.preventDefault(); asUnlock(); asAsk(e.target.value.trim()); e.target.value = ''; } });
 insp.addEventListener('change', e => { if (e.target.id === 'asSpeak'){ asSpeak = e.target.checked; try { localStorage.setItem('raumskizze-speak', asSpeak ? '1' : '0'); } catch(_){} if (!asSpeak) try { asAudio?.pause(); } catch(_){} } });
 
 /* ---------- Wetter im Hintergrund: Schnee, Regen, Nebel ---------- */
