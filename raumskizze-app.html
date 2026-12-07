@@ -253,6 +253,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .pv.pill .pt b{font-size:16px}
 .pv.pill .pt small{display:none}
 .vac.pill{border-radius:999px}
+.fbh.heat{background:#fff1e6;border-color:#e8742c}.fbh.heat .vac-main{color:#c2410c}
+.fbh.heat.act .vac-main .em{animation:rlpulse 1.6s ease-in-out infinite}
+.fb-list{display:flex;flex-direction:column;gap:6px}
+.fb-row{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.fb-row.on{border-color:#e8742c}
+.fb-row .nm{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.fb-row .nm b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fb-row .nm small{color:var(--muted);font-size:11.5px}
+.fb-row .tg{display:flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums;font-weight:600;font-size:14px}
+.fb-row .tg button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:16px;padding:0}
+.fb-row .sw{min-width:52px;height:30px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-weight:700;font-size:12px}
+.fb-row.on .sw{background:#e8742c;border-color:#e8742c;color:#fff}
+.fb-pick{display:flex;flex-direction:column;gap:4px;margin-top:6px}.fb-pick label{display:flex;gap:8px;align-items:center;font-size:13px}
 .vac.pill .vac-main{padding:8px 12px;font-size:13px}
 .vac.pill .vac-main small{display:none}
 .vac.pill .vac-more{padding:0 12px}
@@ -492,6 +504,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <div class="wx-card vac" id="vac" hidden>
         <button id="vacMain" class="vac-main" type="button"><span class="em" aria-hidden="true">🧹</span><span id="vacLbl">Staubsauger starten</span><small id="vacSub"></small></button>
         <button id="vacMore" class="vac-more" type="button" aria-label="Alle Staubsauger-Optionen">⋯</button>
+      </div>
+      <div class="wx-card vac fbh" id="fbh" hidden>
+        <button id="fbhMain" class="vac-main" type="button"><span class="em" aria-hidden="true">♨️</span><span id="fbhLbl">Bodenheizung</span></button>
+        <button id="fbhMore" class="vac-more" type="button" aria-label="Bodenheizung: alle Räume">⋯</button>
       </div>
     </div>
     <div id="empty" class="empty" hidden><p>Noch kein Bild hinterlegt. Tippe oben rechts auf das Zahnrad und lade unter „Grundriss-Bild“ dein Bild hoch.</p></div>
@@ -1140,6 +1156,8 @@ function renderInspector(){
     html = healthHtml();
   } else if (sel.kind === 'camera'){
     html = camPanelHtml(sel.slot);
+  } else if (sel.kind === 'fbh'){
+    html = fbhPanelHtml();
   } else if (sel.kind === 'assist'){
     html = assistHtml();
   } else if (sel.kind === 'wxpanel'){
@@ -1177,7 +1195,7 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'wxpanel', 'assist'].includes(sel.kind));
+  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'wxpanel', 'assist', 'fbh'].includes(sel.kind));
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -1196,6 +1214,11 @@ insp.addEventListener('click', e => {
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
   if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
+  if (act === 'fb-sw'){ const id = b.dataset.id, st = HASS?.states[id]; if (st) fbhSet([id], !fbhOn(st)); return; }
+  if (act === 'fb-t'){ const id = b.dataset.id, st = HASS?.states[id]; if (!st) return; const a = st.attributes, step = numOr(a.target_temp_step) || 0.5, cur = numOr(a.temperature);
+    if (cur == null) return; const t = Math.min(numOr(a.max_temp) ?? 35, Math.max(numOr(a.min_temp) ?? 5, cur + (+b.dataset.d) * step));
+    haCall('climate', 'set_temperature', {entity_id:id, temperature:t}); refreshFbh(); return; }
+  if (act === 'fb-all'){ fbhSet(fbhIds(), b.dataset.on === '1'); return; }
   if (act === 'as-play'){ asUnlock(); asPlay(asLog[+b.dataset.i]); return; }
   if (act === 'as-mic'){ asUnlock(); asRec ? asStopRec(false) : asStartRec(); return; }
   if (act === 'as-send'){ asUnlock(); const i = $('#asText'); if (i?.value.trim()){ asAsk(i.value.trim()); i.value = ''; } return; }
@@ -2047,6 +2070,12 @@ async function asAsk(text, spoken){
   if (asBusy) return;
   await asLoadPipe();
   asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'u', text:(spoken ? '🎤 ' : '') + text}, {who:'a', text:'…', cls:'wait'}); renderAssist();
+  const fl = text.toLowerCase();
+  if (HASS && /bodenheiz|fu(ss|ß)boden|\bfbh\b/.test(fl) && !/\?|^\s*(ist|sind|wie|welche|läuft)\b/.test(fl) && fbhIds().length){
+    const on = /\b(an|ein|einschalten|anschalten|aktivier\w*|starte\w*)\b/.test(fl), off = /\b(aus|ausschalten|abschalten|deaktivier\w*|stopp\w*)\b/.test(fl);
+    if (on !== off){ fbhSet(fbhIds(), on, true); const reply = `Bodenheizung im Erdgeschoss ist ${on ? 'eingeschaltet' : 'ausgeschaltet'} (${fbhIds().length} Räume).`;
+      asSay(reply, 'done'); if (asSpeak && asPipe?.tts_engine) await asRun('tts', {text:reply}); return; }
+  }
   const rc = HASS ? asRolloCmd(text) : null;
   if (rc){
     let reply;
@@ -2296,6 +2325,71 @@ $('#vacMain').onclick = () => {
 };
 $('#vacMore').onclick = () => select(sel?.kind === 'vacuum' ? null : {kind:'vacuum'});
 setInterval(renderVac, 1000);
+
+/* ---------- Bodenheizung EG (Raum-Thermostate) ---------- */
+const FBH_RE = /fbh|fu(ss|ß)boden|bodenheiz|floor/i;
+const climateAll = () => HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('climate.')) : [];
+function fbhIds(){
+  if (!HASS) return [];
+  if (state.fbh?.ids) return state.fbh.ids.filter(id => HASS.states[id]);
+  return climateAll().filter(x => FBH_RE.test(x.entity_id + ' ' + (x.attributes.friendly_name || ''))).map(x => x.entity_id);
+}
+const fbhOn = st => !!st && st.state !== 'off' && st.state !== 'unavailable' && st.state !== 'unknown';
+function fbhModeOn(st){
+  const m = st.attributes.hvac_modes || [], prev = state.fbh?.prev?.[st.entity_id];
+  return prev && m.includes(prev) && prev !== 'off' ? prev : m.includes('heat') ? 'heat' : m.includes('auto') ? 'auto' : m.find(x => x !== 'off') || 'heat';
+}
+function fbhSet(ids, on, quiet){
+  const before = {};
+  for (const id of ids){
+    const st = HASS?.states[id]; if (!st) continue; before[id] = st.state;
+    if (on){ if (!fbhOn(st)) haCall('climate', 'set_hvac_mode', {entity_id:id, hvac_mode:fbhModeOn(st)}); }
+    else if (fbhOn(st)){
+      state.fbh = {...(state.fbh || {}), prev:{...(state.fbh?.prev || {}), [id]:st.state}};
+      if ((st.attributes.hvac_modes || []).includes('off')) haCall('climate', 'set_hvac_mode', {entity_id:id, hvac_mode:'off'});
+      else haCall('climate', 'turn_off', {entity_id:id});
+    }
+  }
+  save();
+  if (!quiet && ids.length > 1) toastAction(`Bodenheizung EG ${on ? 'eingeschaltet' : 'ausgeschaltet'} (${ids.length} Räume).`, 'Rückgängig', () => {
+    for (const [id, m] of Object.entries(before)) if (m !== 'unavailable' && m !== 'unknown') haCall('climate', 'set_hvac_mode', {entity_id:id, hvac_mode:m}); toast('Zurückgesetzt.'); });
+  setTimeout(refreshFbh, 800);
+}
+const fbhShort = st => { const full = st.attributes.friendly_name || st.entity_id; const n = full.replace(/\b(fbh|fu(ss|ß)bodenheizung|bodenheizung|fu(ss|ß)boden|thermostat|eg)\b/ig, '').replace(/\s{2,}/g, ' ').trim(); return n || full; };
+function renderFbh(){
+  const box = $('#fbh'), ids = fbhIds();
+  const show = !!HASS && useMode && climateAll().length > 0;
+  if (box.hidden === show){ box.hidden = !show; layoutWidgets(); }
+  if (!show) return;
+  const sts = ids.map(id => HASS.states[id]), on = sts.filter(fbhOn), heating = on.some(x => x.attributes.hvac_action === 'heating');
+  const lbl = !ids.length ? 'Bodenheizung einrichten' : on.length ? `Bodenheizung an${on.length < ids.length ? ` · ${on.length}/${ids.length}` : ''}` : 'Bodenheizung aus';
+  if ($('#fbhLbl').textContent !== lbl) $('#fbhLbl').textContent = lbl;
+  box.classList.toggle('heat', on.length > 0); box.classList.toggle('act', heating);
+  $('#fbhMain').setAttribute('aria-label', `${lbl}. Tippen zum ${on.length ? 'Ausschalten' : 'Einschalten'}`);
+}
+function fbhBody(){
+  const ids = fbhIds();
+  if (!ids.length) return '<p class="note">Noch keine Thermostate ausgewählt. Wähle unten die Raum-Thermostate der Fußbodenheizung im Erdgeschoss aus.</p>';
+  const rows = ids.map(id => { const st = HASS.states[id], a = st.attributes, on = fbhOn(st), cur = numOr(a.current_temperature), tgt = numOr(a.temperature);
+    const act = a.hvac_action === 'heating' ? '🔥 heizt' : st.state === 'unavailable' ? 'nicht erreichbar' : on ? 'bereit' : 'aus';
+    return `<div class="fb-row${on ? ' on' : ''}"><span class="nm"><b>${esc(fbhShort(st))}</b><small>${cur != null ? `Ist ${fmt(cur, 1)} °C · ` : ''}${act}</small></span>
+      ${tgt != null ? `<span class="tg"><button data-act="fb-t" data-id="${esc(id)}" data-d="-1" aria-label="kälter">−</button><span>${fmt(tgt, 1)}°</span><button data-act="fb-t" data-id="${esc(id)}" data-d="1" aria-label="wärmer">+</button></span>` : ''}
+      <button class="sw" data-act="fb-sw" data-id="${esc(id)}" aria-pressed="${on}">${on ? 'An' : 'Aus'}</button></div>`; }).join('');
+  return `<div class="row"><button class="btn" data-act="fb-all" data-on="1">♨️ Alle an</button><button class="btn" data-act="fb-all" data-on="0">Alle aus</button></div><div class="fb-list">${rows}</div>`;
+}
+function fbhPanelHtml(){
+  const ids = new Set(fbhIds()), all = climateAll().sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de'));
+  return `<div class="ih"><h2>♨️ Bodenheizung EG</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="fbhBody">${fbhBody()}</div>
+    <details class="wp-src"${ids.size ? '' : ' open'}><summary>Thermostate auswählen (${ids.size})</summary><div class="fb-pick">${all.map(x => `<label><input type="checkbox" data-fbpick="${esc(x.entity_id)}"${ids.has(x.entity_id) ? ' checked' : ''}> ${esc(x.attributes.friendly_name || x.entity_id)}</label>`).join('') || '<p class="note">Keine Thermostate (climate) in Home Assistant gefunden.</p>'}</div></details>`;
+}
+function refreshFbh(){ renderFbh(); if (sel?.kind === 'fbh' && $('#fbhBody')){ const h = fbhBody(); if ($('#fbhBody').innerHTML !== h) $('#fbhBody').innerHTML = h; } }
+$('#fbhMain').onclick = () => { const ids = fbhIds(); if (!ids.length) return select({kind:'fbh'}); const anyOn = ids.some(id => fbhOn(HASS.states[id])); fbhSet(ids, !anyOn); };
+$('#fbhMore').onclick = () => select(sel?.kind === 'fbh' ? null : {kind:'fbh'});
+insp.addEventListener('change', e => { const id = e.target.dataset?.fbpick; if (!id) return;
+  const cur = new Set(fbhIds()); e.target.checked ? cur.add(id) : cur.delete(id);
+  state.fbh = {...(state.fbh || {}), ids:[...cur]}; save(); refreshFbh();
+  const s2 = $('.wp-src summary'); if (s2) s2.textContent = `Thermostate auswählen (${cur.size})`; });
+setInterval(refreshFbh, 2000); setTimeout(refreshFbh, 1500);
 
 /* ---------- Müllabfuhr (Kalender von Waste Collection Schedule) ---------- */
 const WASTE_COLORS = [
@@ -3511,7 +3605,7 @@ async function startLive(ent){
 document.addEventListener('visibilitychange', () => { if (document.hidden && sel?.kind === 'camera'){ select(null); } });
 
 /* ---------- Kacheln oben: frei verschiebbar ---------- */
-const WIDGETS = ['topbar', 'wxNow', 'wxFc', 'cam1', 'cam2', 'pv', 'vac'];
+const WIDGETS = ['topbar', 'wxNow', 'wxFc', 'cam1', 'cam2', 'pv', 'vac', 'fbh'];
 // Größe und Zeilenhöhe der Kamera-Kacheln
 function camLayout(W, H){
   const els = ['cam1', 'cam2'].map(id => $('#' + id)).filter(e => !e.hidden);
@@ -3539,7 +3633,7 @@ function layoutWidgets(){
   const camOff = camLayout(W, H);
   for (const id of WIDGETS){
     const el = $('#' + id); if (!el || el.hidden) continue;
-    const pill = id === 'topbar' || id === 'vac', isCam = id === 'cam1' || id === 'cam2';
+    const pill = id === 'topbar' || id === 'vac' || id === 'fbh', isCam = id === 'cam1' || id === 'cam2';
     if (!isCam) el.style.width = pill ? 'auto' : (id === 'pv' ? pvW : width) + 'px';
     if (wdrag?.el === el || el._resizing){ continue; }
     const p = state.wpos?.[id];
@@ -3549,6 +3643,12 @@ function layoutWidgets(){
     else if (id === 'vac'){
       // Staubsauger-Pille über der Solar-Kachel (oder ganz unten, wenn keine Solar-Kachel da ist)
       const pv = $('#pv'); yy = H - el.offsetHeight - 14 - camOff - (pv.offsetParent ? pv.offsetHeight + 8 : 0);
+    } else if (id === 'fbh'){
+      // rechts neben der Staubsauger-Pille, sonst darüber
+      const vc = $('#vac'), pv = $('#pv');
+      if (vc.offsetParent){ const xr = (vc._x ?? 16) + vc.offsetWidth + 8;
+        if (xr + el.offsetWidth <= W - 8){ x = xr; yy = vc._y ?? 0; } else yy = (vc._y ?? 0) - el.offsetHeight - 8; }
+      else yy = H - el.offsetHeight - 14 - camOff - (pv.offsetParent ? pv.offsetHeight + 8 : 0);
     } else if (id === 'topbar'){ yy = 12; }
     else { yy = y + tbH; if (!p) y += el.offsetHeight + 8; }
     if (p && p.fx != null){ x = p.fx * W; yy = p.fy * H; }
