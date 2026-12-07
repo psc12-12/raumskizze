@@ -393,6 +393,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .ch-ax{fill:var(--muted);font-size:9px;font-family:var(--f-body)}
 .ch-line{fill:none;stroke:#e89a00;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:chdraw 1.4s ease-out forwards}
 .ch-band{fill:#f5b400;opacity:.18}
+.ch-ref{fill:none;stroke:#e8452c;stroke-width:1.6;stroke-dasharray:4 3;opacity:.85}
 .ch-area{opacity:0;animation:chfade .9s .5s ease-out forwards}
 .ch-dot{fill:#e89a00;opacity:0;animation:chfade .3s 1.3s forwards}
 .ch-dot2{fill:none;stroke:#e89a00;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center;animation:chping 1.8s 1.4s ease-out infinite}
@@ -969,7 +970,7 @@ function select(s){ invalidate();
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'kessel') s = {kind:'kessel', id:s.id};
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'feuchte') s = {kind:'feuchte', id:s.id};
   // Diagramm-Rückseite nur innerhalb desselben Felds behalten
-  if (!(s && sel && s.kind === sel.kind && ['energy', 'kessel', 'feuchte'].includes(s.kind))) enChart = null;
+  if (!(s && sel && s.kind === sel.kind && (['energy', 'kessel', 'feuchte'].includes(s.kind) || (s.kind === 'item' && s.id === sel.id)))) enChart = null;
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -1033,7 +1034,7 @@ function heatStatus(h){
 }
 function heatHtml(it){
   const h = heatInfo(it);
-  let out = `<div class="temps"><div><span class="lbl">Ist</span><b id="heatCur">${fmtT(h?.cur, h?.unit)}</b></div>
+  let out = `<div class="temps" data-act="ht-chart" title="Verlauf anzeigen" style="cursor:pointer"><div><span class="lbl">Ist</span><b id="heatCur">${fmtT(h?.cur, h?.unit)}</b></div>
     <div><span class="lbl">Soll</span><b id="heatTgt">${h?.climate ? fmtT(h.target, h.unit) : '–'}</b></div></div>
     <small id="heatStat" class="note">${esc(heatStatus(h))}</small>`;
   if (h?.climate) out += `<div class="row"><button class="btn" data-act="ht-down">− ${fmt(h.step,1)} °</button><button class="btn" data-act="ht-up">＋ ${fmt(h.step,1)} °</button></div>`;
@@ -1084,8 +1085,10 @@ function renderInspector(){
     }
     if (useMode && it.type === 'heizung'){
       const h = heatInfo(it);
-      insp.innerHTML = `<div class="ih"><h2>${esc(h?.name || (it.entity ? it.entity : 'Heizkörper (nicht zugeordnet)'))}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
-        ${it.entity ? heatHtml(it) : '<p class="note">Dieser Heizkörper ist noch keinem Thermostat in Home Assistant zugeordnet. Tippe auf das Zahnrad und wähle es aus.</p>'}`;
+      insp.innerHTML = `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip"><div class="face front"><div class="ih"><h2>${esc(h?.name || (it.entity ? it.entity : 'Heizkörper (nicht zugeordnet)'))}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+        ${it.entity ? heatHtml(it) + '<div class="row"><button class="btn" data-act="ht-chart">📈 Verlauf</button></div>' : '<p class="note">Dieser Heizkörper ist noch keinem Thermostat in Home Assistant zugeordnet. Tippe auf das Zahnrad und wähle es aus.</p>'}</div>
+        <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div></div>`;
+      if (enChart) loadChart();
       insp.hidden = false; return;
     }
     if (useMode && (it.type === 'rollo' || it.type === 'bild')){
@@ -1208,6 +1211,14 @@ insp.addEventListener('click', e => {
   if (act === 'hl-extra-del'){ state.healthExtra = (state.healthExtra || []).filter(x => x !== b.dataset.ent); save(); healthRefresh('Aus der Überwachung entfernt.'); return; }
   if (act === 'hl-forget'){ knownUsed.clear(); try { localStorage.removeItem(KEY + '-used'); } catch(e){} state.healthIgnore = (state.healthIgnore || []).filter(id => usedEntities().has(id)); save(); healthRefresh('Alte Geräte vergessen.'); return; }
   if (act === 'hl-recheck'){ checkHealth(); select({kind:'health'}); toast('Erneut geprüft.'); return; }
+  if (act === 'ht-chart'){
+    const it = sel?.kind === 'item' && findItem(sel.id), h = it && heatInfo(it); if (!h) return;
+    const title = `${h.name || 'Heizkörper'} · Temperatur`;
+    if (h.src) openChart([h.src], title, h.climate ? {tgtEnt:it.entity} : {});
+    else if (h.climate) openChart([it.entity], title, {attr:'current_temperature', tgtEnt:it.entity});
+    else openChart([it.entity], title);
+    return;
+  }
   if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title); return; }
   if (act === 'en-src'){ enChart = {settings:true}; $('#enBack').innerHTML = sourcesHtml(); insp.scrollTop = 0; requestAnimationFrame(() => $('#enFlip').classList.add('flipped')); return; }
   if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
@@ -2668,15 +2679,26 @@ function chartNowText(){
   const c = enChart; if (!HASS) return '–';
   const sts = c.ids.map(id => HASS.states[id]).filter(Boolean);
   if (!sts.length) return '–';
+  if (c.attr){ const v = numOr(sts[0].attributes[c.attr]); return v == null ? '–' : fmtT(v); }
   if (sts.length > 1 || chartIsPower()) return fmtW(sts.reduce((a, st) => a + (toW(st) || 0), 0));
   return fmtState(sts[0]);
 }
-function openChart(ids, title){
-  enChart = {ids, title, hours:24};
+function openChart(ids, title, opts){
+  enChart = {ids, title, hours:24, ...(opts || {})};
   $('#enBack').innerHTML = chartShellHtml();
   insp.scrollTop = 0;
   requestAnimationFrame(() => $('#enFlip').classList.add('flipped'));
   loadChart();
+}
+// Verlauf eines Attributs (z. B. Ist-/Solltemperatur eines Thermostats); Thermostate speichern diese nur als Attribut
+async function fetchAttrHistory(id, hours, attr){
+  const end = new Date(), start = new Date(+end - hours * 3600e3);
+  const r = await HASS.connection.sendMessagePromise({type:'history/history_during_period', start_time:start.toISOString(), end_time:end.toISOString(),
+    entity_ids:[id], minimal_response:false, no_attributes:false, significant_changes_only:false});
+  let last = null;
+  const ser = (r?.[id] || []).map(x => { const a = x.a || x.attributes; if (a && a[attr] != null) last = a[attr];
+    return {t:(x.lu ?? x.lc ?? Date.parse(x.last_updated || x.last_changed) / 1000) * 1000, s:last == null ? null : String(last)}; }).filter(x => x.s != null);
+  return {start:+start, end:+end, series:[ser]};
 }
 async function fetchHistory(ids, hours){
   const end = new Date(), start = new Date(+end - hours * 3600e3);
@@ -2757,8 +2779,10 @@ async function loadChart(){
     $('#chNote') && ($('#chNote').textContent = 'Für diesen Wert führt Home Assistant keine Langzeitstatistik – angezeigt wird der gespeicherte Verlauf.');
   }
   let h;
-  try { h = await fetchHistory(c.ids, c.hours); } catch(e){ h = null; }
-  if (h && c.hours > 24) await fillFromStats(h, c.ids);
+  try { h = c.attr ? await fetchAttrHistory(c.ids[0], Math.min(c.hours, 24 * 30), c.attr) : await fetchHistory(c.ids, c.hours); } catch(e){ h = null; }
+  if (h && c.hours > 24 && !c.attr) await fillFromStats(h, c.ids);
+  let ref = null;
+  if (h && c.tgtEnt){ try { const tg = await fetchAttrHistory(c.tgtEnt, Math.min(c.hours, 24 * 30), 'temperature'); ref = bucketize(tg.series[0], h.start, h.end, 220, v => numOr(v)); if (!ref.some(v => v != null)) ref = null; } catch(e){} }
   if (enChart !== c || !$('#chBox')) return;
   if (!h){ $('#chBox').innerHTML = '<p class="note">Der Verlauf konnte nicht geladen werden.</p>'; return; }
   const power = c.ids.length > 1 || chartIsPower();
@@ -2779,13 +2803,15 @@ async function loadChart(){
     return;
   }
   const vals = new Array(N).fill(null).map((_, k) => { let any = false, sum = 0; for (const r of rows){ if (r[k] != null){ any = true; sum += r[k]; } } return any ? sum : null; });
-  drawChart(vals, h.start, h.end, unit, power);
+  drawChart(vals, h.start, h.end, c.attr ? '°C' : unit, power, null, ref);
+  if (ref && $('#chNote')) $('#chNote').textContent = 'Linie = Ist-Temperatur · gestrichelt = Soll-Temperatur';
 }
-function drawChart(vals, t0, t1, unit, power, band){
+function drawChart(vals, t0, t1, unit, power, band, ref){
   const W = 320, H = 170, L = 46, R = 10, T = 10, B = 22, n = vals.length;
   const nums = vals.filter(v => v != null);
   let lo = Math.min(...nums), hi = Math.max(...nums);
   if (band){ const bl = band.lows.filter(v => v != null), bh = band.highs.filter(v => v != null); if (bl.length) lo = Math.min(lo, ...bl); if (bh.length) hi = Math.max(hi, ...bh); }
+  if (ref){ const rr = ref.filter(v => v != null); if (rr.length){ lo = Math.min(lo, ...rr); hi = Math.max(hi, ...rr); } }
   if (power || unit === '%') lo = Math.min(0, lo);
   if (unit === '%') hi = Math.max(hi, Math.min(100, hi * 1.1));
   if (hi === lo){ hi += 1; lo -= power ? 0 : 1; }
@@ -2796,6 +2822,8 @@ function drawChart(vals, t0, t1, unit, power, band){
   vals.forEach((v, k) => { if (v == null) return; d += (first < 0 ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1) + ' '; if (first < 0) first = k; lastK = k; });
   const area = `${d}L${X(lastK).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} L${X(first).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} Z`;
   const yt = [lo, (lo + hi) / 2, hi].map(v => `<line class="ch-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="ch-ax" x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${esc(fv(v))}</text>`).join('');
+  let refD = '';
+  if (ref){ let st = true; ref.forEach((v, k) => { if (v == null){ st = true; return; } refD += (st ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1) + ' '; st = false; }); }
   let bandD = '';
   if (band){ const pts = vals.map((v, k) => band.highs[k] != null && band.lows[k] != null ? k : -1).filter(k => k >= 0);
     if (pts.length > 1) bandD = 'M' + pts.map(k => `${X(k).toFixed(1)} ${Y(band.highs[k]).toFixed(1)}`).join(' L') + ' L' + pts.reverse().map(k => `${X(k).toFixed(1)} ${Y(band.lows[k]).toFixed(1)}`).join(' L') + ' Z'; }
@@ -2810,6 +2838,7 @@ function drawChart(vals, t0, t1, unit, power, band){
     <defs><linearGradient id="chGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5b400" stop-opacity=".45"/><stop offset="1" stop-color="#f5b400" stop-opacity="0"/></linearGradient></defs>
     ${yt}${xt}
     ${bandD ? `<path class="ch-band" d="${bandD}"/>` : `<path class="ch-area" d="${area}" fill="url(#chGrad)"/>`}
+    ${refD ? `<path class="ch-ref" d="${refD}"/>` : ''}
     <path class="ch-line" d="${d}" pathLength="1"/>
     <circle class="ch-dot" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
     <circle class="ch-dot2" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
@@ -2826,7 +2855,7 @@ function drawChart(vals, t0, t1, unit, power, band){
     const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / (W - L - R) * n - 0.5)));
     const v = vals[k]; if (v == null) return;
     const t = new Date(t0 + span * (k + 0.5) / n);
-    const lbl = `${span <= 48 * 3600e3 ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : year ? t.toLocaleDateString('de-DE', {day:'numeric', month:'short'}) : t.toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'})} · ${fv(v)}${band && band.lows[k] != null ? ` (${fv(band.lows[k])}–${fv(band.highs[k])})` : ''}`;
+    const lbl = `${span <= 48 * 3600e3 ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : year ? t.toLocaleDateString('de-DE', {day:'numeric', month:'short'}) : t.toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'})} · ${fv(v)}${band && band.lows[k] != null ? ` (${fv(band.lows[k])}–${fv(band.highs[k])})` : ''}${ref && ref[k] != null ? ` · Soll ${fv(ref[k])}` : ''}`;
     cur.setAttribute('x1', X(k)); cur.setAttribute('x2', X(k)); cur.setAttribute('visibility', 'visible');
     const tx = tip.querySelector('text'); tx.textContent = lbl;
     const tw = lbl.length * 5.6 + 10, px = Math.min(W - R - tw, Math.max(L, X(k) - tw / 2)), py = Math.max(T, Y(v) - 24);
