@@ -3709,6 +3709,17 @@ function itemArea(it){
   const aid = e.area_id || (e.device_id && HASS.devices?.[e.device_id]?.area_id);
   return aid ? {id:aid, name:HASS.areas?.[aid]?.name || aid} : null;
 }
+// Ohne Bereich in Home Assistant: Raum aus dem Namen („… Wohnzimmer“) oder vom nächstgelegenen Symbol mit Bereich übernehmen
+function itemAreaGuess(it){
+  const a = itemArea(it); if (a || !HASS || !it.entity) return a;
+  const nm = (HASS.states[it.entity]?.attributes.friendly_name || it.entity).toLowerCase();
+  const byName = Object.values(HASS.areas || {}).filter(x => x.name && nm.includes(x.name.toLowerCase())).sort((p, q) => q.name.length - p.name.length)[0];
+  if (byName) return {id:byName.area_id, name:byName.name};
+  let best = null, bd = 3.5;
+  for (const o of state.items){ if (o === it || !PIN_TYPES.includes(o.type)) continue; const oa = itemArea(o); if (!oa) continue;
+    const d = Math.hypot(o.x - it.x, o.z - it.z); if (d < bd){ bd = d; best = oa; } }
+  return best;
+}
 function zoomLevel(){ return mode === '3d' ? fitDist / Math.max(0.01, persp.position.distanceTo(ctlP.target)) : 1; }
 let zoomAnim = null;
 function zoomTo(x, z, factor){
@@ -3738,7 +3749,7 @@ function updateRollos(){
     const pos = isHeat || isVac ? 0 : rolloPos(it);
     if (g.userData.pos !== pos){ const sh = g.getObjectByName('shutter'); if (sh) setShutter(sh, pos); g.userData.pos = pos; invalidate(); }
     if (overview && !isVac && !['calpt', 'label', 'kessel', 'melder'].includes(it.type)){
-      const ar = itemArea(it);
+      const ar = itemAreaGuess(it);
       if (ar){ seen.delete(it.id); const gr = groups.get(ar.id) || {name:ar.name, items:[]}; gr.items.push(it); groups.set(ar.id, gr); continue; }
     }
     let el = rolloLabels.get(it.id);
