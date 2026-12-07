@@ -93,6 +93,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .field input[type=range],#rolloPos{width:100%;accent-color:var(--accent)}
 .field select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;font:inherit;color:var(--fg);max-width:100%}
 .note{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.lgf{display:flex;flex-wrap:wrap;gap:6px}.lgf .btn{padding:5px 10px;font-size:12px}
+.lglist{flex-shrink:0;height:min(42vh,340px);overflow:auto;border:1px solid var(--line);border-radius:12px;font-size:12px;line-height:1.35}
+.lg{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.lg:last-child{border-bottom:0}.lg time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lg .lc{font-weight:700;color:var(--muted)}.lg .lm{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+.lg.warning{background:rgba(245,180,0,.12)}.lg.error{background:rgba(232,69,44,.12)}.lg.error .lc{color:#c8341c}
 .ha{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
 .ha::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .ha.on{color:var(--accent)} .ha.on::before{background:var(--accent)}
@@ -469,6 +475,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       <button id="btnWalls" class="btn" type="button">Wände: hoch</button>
       <button id="btnReset" class="btn" type="button">Leeren</button>
       <button id="btnWx" class="btn" type="button">Wetter</button>
+      <button id="btnLog" class="btn" type="button">Protokoll</button>
       <button id="btnDone" class="btn on" type="button">✓ Fertig</button>
     </div>
   </header>
@@ -812,7 +819,7 @@ function rolloText(it){
 function coverCmd(it, service, data={}){
   if (HASS && it.entity){
     try {
-      const r = HASS.callService('cover', service, {entity_id:it.entity, ...data});
+      const r = callSvc('cover', service, {entity_id:it.entity, ...data});
       if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen')));
     } catch(err){ toast('Home Assistant: Befehl fehlgeschlagen'); }
     return;
@@ -962,6 +969,138 @@ function updateLabels(){
 
 /* ---------- Auswahl ---------- */
 let sel = null; // {kind:'item'|'room'|'plan', id}
+
+/* ---------- Protokoll (Logfile) ----------
+   Weg 1: Ringpuffer im Browser (letzte 1000 Einträge, je Gerät)
+   Weg 2: Warnungen/Fehler → HA-Systemprotokoll (logger „raumplaner“), Bedienung → HA-Logbuch */
+const LOG_KEY = KEY + '-log', LOG_MAX = 1000;
+const LOG_CAT = {fehler:'Fehler', bedienung:'Bedienung', sprache:'Sprache', geraete:'Geräte', verbindung:'Verbindung', app:'Hinweis'};
+const LOG_LVL = {info:'Info', warning:'Warnung', error:'Fehler'};
+var appLog = (() => { try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch(e){ return []; } })();
+var logSaveT = null, logHaOk = true, logHaQ = [], logHaSent = [], logFilter = 'all';
+var logbookOn = (() => { try { return localStorage.getItem(LOG_KEY + '-book') !== '0'; } catch(e){ return true; } })();
+const LOGBOOK_DOM = new Set(['cover', 'climate', 'vacuum', 'dreame_vacuum', 'light', 'switch', 'select']);
+function logAdd(cat, level, text, ent){
+  const e = {t:Date.now(), c:cat, l:level || 'info', m:String(text ?? '').slice(0, 500)};
+  if (ent) e.e = ent;
+  const last = appLog[appLog.length - 1];
+  if (last && last.m === e.m && last.c === e.c && e.t - last.t < 15000){ last.n = (last.n || 1) + 1; last.t = e.t; }
+  else {
+    appLog.push(e);
+    if (e.l !== 'info'){ logHaQ.push(`[${LOG_CAT[cat] || cat}] ${e.m}`.slice(0, 500)); if (logHaQ.length > 30) logHaQ.shift(); logHaFlush(e.l); }
+  }
+  if (appLog.length > LOG_MAX) appLog.splice(0, appLog.length - LOG_MAX);
+  clearTimeout(logSaveT); logSaveT = setTimeout(logSave, 800);
+  try { if (sel?.kind === 'log') renderLog(); } catch(err){}
+}
+function logSave(){ try { localStorage.setItem(LOG_KEY, JSON.stringify(appLog)); } catch(e){} }
+function logHaFlush(level){
+  if (!logHaOk || !HASS?.callService || HASS.connection?.connected === false) return;
+  while (logHaQ.length){
+    const now = Date.now(); logHaSent = logHaSent.filter(t => now - t < 60e3);
+    if (logHaSent.length >= 20) return;                          // max. 20 Meldungen pro Minute an HA
+    const msg = logHaQ.shift(); logHaSent.push(now);
+    try {
+      const r = HASS.callService('system_log', 'write', {message:msg, level:/Fehler\]|fehlgeschlagen|nicht erreichbar|Störung/.test(msg) ? 'error' : (level || 'warning'), logger:'raumplaner'});
+      if (r && r.catch) r.catch(err => { logHaOk = false; appLog.push({t:Date.now(), c:'app', l:'info', m:'HA-Systemprotokoll nicht beschreibbar (' + (err?.message || err?.code || 'keine Berechtigung') + ') – Einträge bleiben nur hier.'}); logSave(); });
+    } catch(err){ logHaOk = false; }
+  }
+}
+function logbookHa(domain, text, ent){
+  if (!logbookOn || !LOGBOOK_DOM.has(domain) || !HASS?.callService) return;
+  try { const r = HASS.callService('logbook', 'log', {name:(ent && HASS.states?.[ent]?.attributes.friendly_name) || 'Raumplaner', message:text, ...(ent ? {entity_id:ent} : {})}); if (r && r.catch) r.catch(() => {}); } catch(e){}
+}
+const SVC_TXT = {open_cover:'öffnen', close_cover:'schließen', stop_cover:'stoppen', set_cover_position:'auf Position', set_temperature:'Soll-Temperatur', set_hvac_mode:'Modus', turn_on:'einschalten', turn_off:'ausschalten', toggle:'umschalten',
+  press:'drücken', select_option:'auswählen', set_value:'Wert setzen', start:'starten', pause:'pausieren', stop:'stoppen', return_to_base:'zur Station', locate:'suchen', vacuum_clean_segment:'Räume saugen', ptz:'Kamera schwenken'};
+function svcText(domain, service, data){
+  const ids = [].concat(data?.entity_id || []);
+  const names = ids.map(id => HASS?.states?.[id]?.attributes.friendly_name || id);
+  const who = names.length > 3 ? `${names.length} Geräte (${domain})` : names.join(', ') || domain;
+  const hv = {off:'aus', heat:'Heizen', auto:'Automatik', cool:'Kühlen', heat_cool:'Heizen/Kühlen'};
+  const x = data?.temperature != null ? ` → ${fmt(data.temperature, 1)} °C` : data?.hvac_mode ? ` → ${hv[data.hvac_mode] || data.hvac_mode}` : data?.position != null ? ` → ${data.position} %`
+    : data?.option != null ? ` → ${data.option}` : data?.value != null ? ` → ${data.value}` : data?.segments ? ` (${[].concat(data.segments).length} Räume)` : '';
+  return `${who}: ${SVC_TXT[service] || service}${x}`;
+}
+// Alle Befehle an Home Assistant laufen hier durch und werden protokolliert
+function callSvc(domain, service, data){
+  const txt = svcText(domain, service, data || {}), ids = [].concat(data?.entity_id || []);
+  logAdd('bedienung', 'info', txt, ids.length === 1 ? ids[0] : null);
+  logbookHa(domain, ids.length === 1 ? txt.replace(/^[^:]*: /, '') + ' (über Raumplaner)' : txt, ids.length === 1 ? ids[0] : null);
+  let r;
+  try { r = HASS.callService(domain, service, data); }
+  catch(e){ logAdd('fehler', 'error', `${txt} fehlgeschlagen: ${e?.message || e}`); throw e; }
+  if (r && r.catch) r.catch(err => logAdd('fehler', 'error', `${txt} fehlgeschlagen: ${err?.message || err?.code || 'unbekannter Fehler'}`));
+  return r;
+}
+window.addEventListener('error', e => logAdd('fehler', 'error', `Skriptfehler: ${e.message || e.type}${e.lineno ? ' (Zeile ' + e.lineno + ')' : ''}`));
+window.addEventListener('unhandledrejection', e => logAdd('fehler', 'warning', `Unbehandelter Fehler: ${e.reason?.message || e.reason?.code || String(e.reason).slice(0, 200)}`));
+// Verbindung zu HA beobachten
+var logConns = new WeakSet(), logDownAt = 0;
+function logWatchConn(){
+  const c = HASS?.connection; if (!c || logConns.has(c) || !c.addEventListener) return;
+  logConns.add(c);
+  c.addEventListener('disconnected', () => { logDownAt = Date.now(); logAdd('verbindung', 'info', 'Verbindung zu Home Assistant unterbrochen'); });
+  c.addEventListener('ready', () => {
+    if (logDownAt){ const s = Math.round((Date.now() - logDownAt) / 1000); logDownAt = 0;
+      logAdd('verbindung', s > 60 ? 'warning' : 'info', `Verbindung wiederhergestellt (war ${s < 120 ? s + ' s' : Math.round(s / 60) + ' min'} unterbrochen)`); }
+    logHaFlush();
+  });
+  c.addEventListener('reconnect-error', () => logAdd('verbindung', 'warning', 'Neu verbinden fehlgeschlagen (Anmeldung abgelaufen?)'));
+}
+// Gerätezustände: nur Änderungen protokollieren (über Neuladen hinweg gemerkt)
+var logHealthPrev = (() => { try { return JSON.parse(localStorage.getItem(LOG_KEY + '-h')) || null; } catch(e){ return null; } })();
+function logHealth(probs){
+  const cur = {};
+  for (const p of probs) cur[p.id || p.title] = p;
+  const prev = logHealthPrev || {};
+  for (const [k, p] of Object.entries(cur)) if (!(k in prev))
+    logAdd(!p.id && /Verbindung|Speichern/.test(p.title) ? 'verbindung' : 'geraete', p.warn ? 'warning' : 'error', p.title + (p.detail ? ' – ' + p.detail : ''), p.id);
+  for (const [k, t] of Object.entries(prev)) if (!(k in cur)) logAdd(/^(sensor|binary_sensor|climate|cover|camera|weather|vacuum|switch|light|calendar|select|number|button)\./.test(k) || !/Verbindung|Speichern/.test(t) ? 'geraete' : 'verbindung', 'info', `${t} → wieder in Ordnung`, k.includes('.') ? k : null);
+  logHealthPrev = Object.fromEntries(Object.entries(cur).map(([k, p]) => [k, p.title]));
+  try { localStorage.setItem(LOG_KEY + '-h', JSON.stringify(logHealthPrev)); } catch(e){}
+}
+function logTime(t, full){
+  const d = new Date(t), z = n => String(n).padStart(2, '0');
+  return (full ? `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ` : `${z(d.getDate())}.${z(d.getMonth() + 1)}. `) + `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+function logMatch(e){ return logFilter === 'all' || (logFilter === 'prob' ? e.l !== 'info' : e.c === logFilter); }
+function logBody(){
+  const list = appLog.filter(logMatch).slice(-300).reverse();
+  if (!list.length) return '<p class="note">Keine Einträge.</p>';
+  return list.map(e => `<div class="lg ${e.l}"><time>${logTime(e.t)}</time><span class="lc">${esc(LOG_CAT[e.c] || e.c)}</span><span class="lm">${esc(e.m)}${e.n > 1 ? ` <b>×${e.n}</b>` : ''}</span></div>`).join('');
+}
+function logPanelHtml(){
+  const f = [['all', 'Alle'], ['prob', 'Probleme'], ['bedienung', 'Bedienung'], ['sprache', 'Sprache'], ['geraete', 'Geräte'], ['verbindung', 'Verbindung']];
+  const nProb = appLog.filter(e => e.l !== 'info' && Date.now() - e.t < 864e5).length;
+  return `<div class="ih"><h2>Protokoll</h2><small>${appLog.length} Einträge · ${nProb} ${nProb === 1 ? 'Problem' : 'Probleme'} in 24 h</small><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
+    <div class="lgf">${f.map(([k, l]) => `<button class="btn${logFilter === k ? ' on' : ''}" data-act="lg-f" data-f="${k}">${l}</button>`).join('')}</div>
+    <div id="lgBody" class="lglist">${logBody()}</div>
+    <div class="row"><button class="btn" data-act="lg-copy">📋 Kopieren</button><button class="btn" data-act="lg-dl">⬇ Als .txt</button><button class="btn warn" data-act="lg-clear">Leeren</button></div>
+    <label class="note"><input type="checkbox" id="lgBook"${logbookOn ? ' checked' : ''}> Bedienung auch ins HA-Logbuch schreiben</label>
+    <p class="note">Dieses Protokoll gilt nur für dieses Gerät. Warnungen und Fehler stehen zusätzlich in Home Assistant unter Einstellungen → System → Protokolle (Eintrag „raumplaner“).${logHaOk ? '' : ' <b>Achtung:</b> Home Assistant hat das Schreiben ins Systemprotokoll abgelehnt (dein Benutzer ist evtl. kein Administrator) – die Einträge bleiben nur hier.'}</p>`;
+}
+function renderLog(){ const b = $('#lgBody'); if (b) b.innerHTML = logBody(); }
+function logText(){
+  return `Raumplaner-Protokoll · erstellt ${logTime(Date.now(), true)} · ${navigator.userAgent}\n\n` +
+    appLog.filter(logMatch).map(e => `${logTime(e.t, true)}  ${(LOG_LVL[e.l] || e.l).padEnd(7)}  [${LOG_CAT[e.c] || e.c}] ${e.m}${e.n > 1 ? ` (×${e.n})` : ''}`).join('\n') + '\n';
+}
+async function logCopy(){
+  const txt = logText();
+  try { await navigator.clipboard.writeText(txt); toast('Protokoll kopiert.'); return; } catch(e){}
+  const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch(e){}
+  ta.remove(); toast(ok ? 'Protokoll kopiert.' : 'Kopieren nicht möglich – bitte „Als .txt“ verwenden.');
+}
+function logDownload(){
+  try {
+    const a = document.createElement('a'), d = new Date();
+    a.href = URL.createObjectURL(new Blob([logText()], {type:'text/plain;charset=utf-8'}));
+    a.download = `raumplaner-protokoll-${logTime(d, true).slice(0, 10)}.txt`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('Download gestartet. Klappt es in der App nicht, nimm „Kopieren“.');
+  } catch(e){ toast('Download nicht möglich – bitte „Kopieren“ verwenden.'); }
+}
+logAdd('verbindung', 'info', `App gestartet · ${/Android/.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/.test(navigator.userAgent) ? 'iOS' : 'Browser'}${/Home ?Assistant/i.test(navigator.userAgent) ? ' (HA-App)' : ''}`);
 function findItem(id){ return state.items.find(i => i.id === id); }
 function findRoom(id){ return state.rooms.find(r => r.id === id); }
 function select(s){ invalidate();
@@ -1045,7 +1184,7 @@ function heatCmd(it, dir){
   if (!h || !h.climate){ toast('Die Soll-Temperatur lässt sich nur mit einem Thermostat ändern.'); return; }
   const t = Math.min(h.max, Math.max(h.min, Math.round(((h.target ?? h.cur ?? 20) + dir*h.step) * 10) / 10));
   try {
-    const r = HASS.callService('climate', 'set_temperature', {entity_id:it.entity, temperature:t});
+    const r = callSvc('climate', 'set_temperature', {entity_id:it.entity, temperature:t});
     if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen')));
     const el = $('#heatTgt'); if (el) el.textContent = fmtT(t, h.unit);
   } catch(err){ toast('Home Assistant: Befehl fehlgeschlagen'); }
@@ -1157,6 +1296,8 @@ function renderInspector(){
     html = vacPanelHtml();
   } else if (sel.kind === 'health'){
     html = healthHtml();
+  } else if (sel.kind === 'log'){
+    html = logPanelHtml();
   } else if (sel.kind === 'camera'){
     html = camPanelHtml(sel.slot);
   } else if (sel.kind === 'fbh'){
@@ -1210,6 +1351,11 @@ insp.addEventListener('click', e => {
   if (act === 'hl-ignore'){ state.healthIgnore = [...new Set([...(state.healthIgnore || []), b.dataset.ent])]; save(); healthRefresh('Wird nicht mehr geprüft. Rückgängig unter „Überwachte Sensoren bearbeiten“.'); return; }
   if (act === 'hl-extra-del'){ state.healthExtra = (state.healthExtra || []).filter(x => x !== b.dataset.ent); save(); healthRefresh('Aus der Überwachung entfernt.'); return; }
   if (act === 'hl-forget'){ knownUsed.clear(); try { localStorage.removeItem(KEY + '-used'); } catch(e){} state.healthIgnore = (state.healthIgnore || []).filter(id => usedEntities().has(id)); save(); healthRefresh('Alte Geräte vergessen.'); return; }
+  if (act === 'lg-open'){ logFilter = 'all'; select({kind:'log'}); return; }
+  if (act === 'lg-f'){ logFilter = b.dataset.f; select({kind:'log'}); return; }
+  if (act === 'lg-copy'){ logCopy(); return; }
+  if (act === 'lg-dl'){ logDownload(); return; }
+  if (act === 'lg-clear'){ const old = appLog; appLog = []; logSave(); select({kind:'log'}); toastAction('Protokoll geleert.', 'Rückgängig', () => { appLog = old.concat(appLog); logSave(); if (sel?.kind === 'log') select({kind:'log'}); }); return; }
   if (act === 'hl-recheck'){ checkHealth(); select({kind:'health'}); toast('Erneut geprüft.'); return; }
   if (act === 'ht-chart'){
     const it = sel?.kind === 'item' && findItem(sel.id), h = it && heatInfo(it); if (!h) return;
@@ -1653,6 +1799,7 @@ function readImage(file, max=1400){
     fr.readAsDataURL(file);
   });
 }
+$('#btnLog').onclick = () => select(sel?.kind === 'log' ? null : {kind:'log'});
 $('#btnPlan').onclick = () => state.plan ? select({kind:'plan'}) : $('#filePlan').click();
 $('#filePlan').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -1719,6 +1866,7 @@ function toastAction(msg, label, fn){
   el.hidden = false; clearTimeout(toastActT); toastActT = setTimeout(() => el.hidden = true, 5000);
 }
 function toast(msg){
+  if (useMode && !/^(Protokoll|Download|Kopieren|Home Assistant:)/.test(msg)) logAdd(/fehlgeschlagen|nicht möglich|Keine Verbindung|Fehler/.test(msg) ? 'fehler' : 'app', 'info', msg);
   let el = $('.toast'); if (!el){ el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role','status'); stage.appendChild(el); }
   el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3200);
 }
@@ -1988,7 +2136,7 @@ async function asPlay(m){
       : err.name === 'NotAllowedError' ? 'Das Handy hat den Ton blockiert – tippe auf 🔊 bei der Antwort.'
       : step === 'entschlüsseln' ? 'Das Tonformat wird von diesem Gerät nicht unterstützt.'
       : `Ton konnte nicht abgespielt werden (${err.name || ''} ${err.message || ''}).`;
-    asLog.push({who:'a', text:'🔇 ' + why, cls:'err'}); renderAssist();
+    asLog.push({who:'a', text:'🔇 ' + why, cls:'err'}); renderAssist(); logAdd('sprache', 'warning', 'Sprachausgabe: ' + why);
   }
 }
 let asSpeak = true; try { asSpeak = localStorage.getItem('raumskizze-speak') !== '0'; } catch(e){}
@@ -2027,7 +2175,7 @@ function renderAssist(){
   const lg = $('#asLog'); if (lg) lg.scrollTop = lg.scrollHeight;
   $('#btnMic').classList.toggle('rec', !!asRec);
 }
-function asSay(text, cls){ asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'a', text, cls}); renderAssist(); }
+function asSay(text, cls){ asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'a', text, cls}); renderAssist(); logAdd('sprache', cls === 'err' ? 'warning' : 'info', `Antwort: ${text}`); }
 // Ein Durchlauf der Assist-Pipeline: Text → Antwort, oder Sprache (stt) → Text → Antwort; optional mit Vorlesen
 function asRun(start, input){
   return new Promise(async (resolve) => {
@@ -2081,6 +2229,7 @@ async function asAsk(text, spoken){
   if (asBusy) return;
   await asLoadPipe();
   asLog = asLog.filter(m => m.cls !== 'wait'); asLog.push({who:'u', text:(spoken ? '🎤 ' : '') + text}, {who:'a', text:'…', cls:'wait'}); renderAssist();
+  logAdd('sprache', 'info', `${spoken ? 'Gesprochen' : 'Getippt'}: „${text}“`);
   const fl = text.toLowerCase();
   if (HASS && /bodenheiz|fu(ss|ß)boden|\bfbh\b/.test(fl) && !/\?|^\s*(ist|sind|wie|welche|läuft)\b/.test(fl) && fbhIds().length){
     const on = /\b(an|ein|einschalten|anschalten|aktivier\w*|starte\w*)\b/.test(fl), off = /\b(aus|ausschalten|abschalten|deaktivier\w*|stopp\w*)\b/.test(fl);
@@ -2244,7 +2393,7 @@ const botPos = new Map();
 function vacCmd(svc, data={}){
   const v = vacState(); if (!v) return;
   try {
-    const r = HASS.callService('vacuum', svc, {entity_id:v.entity_id, ...data});
+    const r = callSvc('vacuum', svc, {entity_id:v.entity_id, ...data});
     if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen')));
   } catch(e){ toast('Home Assistant: Befehl fehlgeschlagen'); }
 }
@@ -2286,7 +2435,7 @@ function cleanRooms(){
   const v = vacState(); if (!v || !vacSelRooms.size) return;
   const ids = [...vacSelRooms], names = vacRooms(v).filter(r => vacSelRooms.has(r.id)).map(r => r.name);
   try {
-    const r = HASS.callService('dreame_vacuum', 'vacuum_clean_segment', {entity_id:v.entity_id, segments:ids});
+    const r = callSvc('dreame_vacuum', 'vacuum_clean_segment', {entity_id:v.entity_id, segments:ids});
     if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Raumreinigung fehlgeschlagen')));
     toast(`Staubsauger saugt: ${names.join(', ')}`);
     vacSelRooms.clear();
@@ -3207,6 +3356,7 @@ function checkHealth(){
   }
   if (/Fehler|nicht erreichbar/.test(syncStatus)) probs.push({warn:true, title:'Speichern in Home Assistant', detail:syncStatus});
   health = {ok:!probs.some(p => !p.warn), problems:probs, total, checked:new Date()};
+  try { logHealth(probs); } catch(e){}
   const l = $('#lamp');
   const n = probs.filter(p => !p.warn).length, w = probs.length - n;
   updateFloorDots();
@@ -3246,7 +3396,7 @@ let healthManageOpen = false;
 function healthHtml(){
   return `<div class="ih"><h2>Verbindungsstatus</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
     <div id="hlBody">${healthBody()}</div>
-    <div class="row"><button class="btn" data-act="hl-recheck">Jetzt prüfen</button></div>
+    <div class="row"><button class="btn" data-act="hl-recheck">Jetzt prüfen</button><button class="btn" data-act="lg-open">📜 Protokoll</button></div>
     ${healthManageHtml()}`;
 }
 function healthRefresh(msg){ checkHealth(); const d = $('#hlManage'); if (d) healthManageOpen = d.open; select({kind:'health'}); if (msg) toast(msg); }
@@ -3261,6 +3411,7 @@ insp.addEventListener('change', e => {
   }
   if (t.id === 'hlAdd' && t.value){ state.healthExtra = [...new Set([...(state.healthExtra || []), t.value])]; save(); healthRefresh('Sensor wird jetzt überwacht.'); }
 });
+insp.addEventListener('change', e => { if (e.target.id === 'lgBook'){ logbookOn = e.target.checked; try { localStorage.setItem(LOG_KEY + '-book', logbookOn ? '1' : '0'); } catch(err){} toast(logbookOn ? 'Bedienung wird ins HA-Logbuch geschrieben.' : 'Kein HA-Logbuch mehr.'); } });
 $('#lamp').onclick = () => { checkHealth(); select(sel?.kind === 'health' ? null : {kind:'health'}); };
 setInterval(checkHealth, 5000);
 setTimeout(checkHealth, 2500);
@@ -3430,7 +3581,7 @@ function camPanelHtml(slot){
     ${pick}`;
 }
 function haCall(domain, service, data){
-  try { const r = HASS.callService(domain, service, data); if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen'))); }
+  try { const r = callSvc(domain, service, data); if (r && r.catch) r.catch(err => toast('Home Assistant: ' + (err?.message || 'Befehl fehlgeschlagen'))); }
   catch(e){ toast('Home Assistant: Befehl fehlgeschlagen'); }
 }
 function camAction(act, b){
@@ -3866,7 +4017,7 @@ function zoomTo(x, z, factor){
 }
 const LOD_DETAIL = 1.6;   // ab diesem Zoom erscheinen die einzelnen Geräte
 function updateRollos(){
-  HASS = readHass();
+  HASS = readHass(); logWatchConn();
   const w = stage.clientWidth, h = stage.clientHeight, seen = new Set(), placed = [];
   // Zusammenfassen nur bei vielen Symbolen auf der Etage
   const pinCount = state.items.filter(i => PIN_TYPES.includes(i.type) && i.type !== 'label').length;
