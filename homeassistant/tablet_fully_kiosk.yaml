@@ -1,0 +1,126 @@
+# Xiaomi Pad 6 mit Fully Kiosk Browser – Automatisierungen für Home Assistant
+#
+# Voraussetzung: Integration „Fully Kiosk Browser“ ist eingerichtet (siehe Anleitung).
+# Die Entitäts-IDs unten gehen davon aus, dass das Gerät in HA „Xiaomi Pad 6“ heißt.
+# Heißt es anders, ersetze „xiaomi_pad_6“ überall durch den eigenen Namen
+# (zu finden unter Einstellungen → Geräte & Dienste → Fully Kiosk Browser → Gerät).
+# „switch.steckdose_tablet“ durch die eigene smarte Steckdose ersetzen.
+#
+# Jede der drei Automatisierungen einzeln einfügen:
+# Einstellungen → Automatisierungen → Neue Automatisierung → ⋮ → In YAML bearbeiten.
+
+# ---------------------------------------------------------------------------
+# 1) Nachtruhe: 23–6 Uhr Bildschirm aus und Bewegungserkennung aus
+# ---------------------------------------------------------------------------
+alias: Tablet – Nachtruhe
+description: Schaltet den Bildschirm nachts aus; tagsüber weckt Bewegung das Tablet.
+mode: single
+triggers:
+  - trigger: time
+    at: "23:00:00"
+    id: nacht
+  - trigger: time
+    at: "06:00:00"
+    id: morgen
+  - trigger: homeassistant
+    event: start
+    id: start
+actions:
+  - choose:
+      - conditions:
+          - condition: or
+            conditions:
+              - condition: trigger
+                id: nacht
+              - condition: and
+                conditions:
+                  - condition: trigger
+                    id: start
+                  - condition: time
+                    after: "23:00:00"
+                    before: "06:00:00"
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.xiaomi_pad_6_motion_detection
+          - action: switch.turn_off
+            target:
+              entity_id: switch.xiaomi_pad_6_screen
+    default:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.xiaomi_pad_6_motion_detection
+
+---
+# ---------------------------------------------------------------------------
+# 2) Akku schonen: Steckdose bei 80 % aus, bei 30 % ein
+#    Sicherheitsnetz: Ist das Tablet 10 min nicht erreichbar oder unter 20 %, Strom an.
+# ---------------------------------------------------------------------------
+alias: Tablet – Akku schonen
+description: Lädt das Tablet nur zwischen 30 und 80 %.
+mode: single
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.xiaomi_pad_6_battery
+    above: 80
+    id: voll
+  - trigger: numeric_state
+    entity_id: sensor.xiaomi_pad_6_battery
+    below: 30
+    id: laden
+  - trigger: state
+    entity_id: sensor.xiaomi_pad_6_battery
+    to: unavailable
+    for: "00:10:00"
+    id: laden
+  - trigger: homeassistant
+    event: start
+    id: pruefen
+  - trigger: time_pattern
+    minutes: "/30"
+    id: pruefen
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: voll
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.steckdose_tablet
+      - conditions:
+          - condition: or
+            conditions:
+              - condition: trigger
+                id: laden
+              - condition: numeric_state
+                entity_id: sensor.xiaomi_pad_6_battery
+                below: 20
+              - condition: state
+                entity_id: sensor.xiaomi_pad_6_battery
+                state: unavailable
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.steckdose_tablet
+
+---
+# ---------------------------------------------------------------------------
+# 3) Optional: Bei Klingel / Rauchmelder Bildschirm sofort an (auch nachts)
+#    Trigger-Entitäten an die eigenen Geräte anpassen oder Automatisierung weglassen.
+# ---------------------------------------------------------------------------
+alias: Tablet – bei Ereignis aufwecken
+description: Weckt das Tablet bei wichtigen Ereignissen.
+mode: single
+triggers:
+  - trigger: state
+    entity_id:
+      - binary_sensor.rauchmelder
+    to: "on"
+actions:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.xiaomi_pad_6_screen
+  - action: button.press
+    target:
+      entity_id: button.xiaomi_pad_6_bring_to_foreground
