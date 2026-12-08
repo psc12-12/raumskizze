@@ -3890,6 +3890,50 @@ var SYNC_KEY = 'raumskizze', syncTimer = null, syncBusy = false, syncStatus = 'n
 var syncedImgs = new Set();
 function strHash(str){ let h1 = 0x811c9dc5, h2 = 0; for (let i = 0; i < str.length; i++){ const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = (h2 * 31 + c) | 0; } return (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16); }
 function wsCall(msg){ return HASS.connection.sendMessagePromise(msg); }
+// Gemeinsamer Stand für alle HA-Benutzer (z. B. eigener Tablet-Benutzer): frontend/system_data –
+// schreiben dürfen nur Administratoren, lesen alle angemeldeten Benutzer.
+var sysOk = true, sysImgs = new Set(), sysStale = false;
+function lastSys(){ try { return +localStorage.getItem(KEY + '-sys') || 0; } catch(e){ return 0; } }
+function setLastSys(t){ try { localStorage.setItem(KEY + '-sys', String(t || 0)); } catch(e){} }
+async function pushSys(copy, imgs){
+  if (!sysOk || !HASS?.user?.is_admin) return;
+  try {
+    for (const [h, data] of imgs) if (!sysImgs.has(h)){ await wsCall({type:'frontend/set_system_data', key:`${SYNC_KEY}_img_${h}`, value:data}); sysImgs.add(h); }
+    await wsCall({type:'frontend/set_system_data', key:SYNC_KEY, value:{v:1, state:copy}});
+    setLastSys(copy.savedAt);
+  } catch(e){
+    sysOk = false;
+    try { logAdd('verbindung', 'warning', 'Gemeinsamer Speicher für alle Benutzer nicht verfügbar (' + (e?.message || e?.code || 'unbekannt') + '). Home Assistant ab Version 2025 nötig.'); } catch(err){}
+  }
+}
+async function loadImgRefs(remote, getType){
+  const imgs = [];
+  if (remote.plan?.img?.startsWith('ref:')) imgs.push(remote.plan);
+  for (const it of remote.items || []) if (it.img?.startsWith('ref:')) imgs.push(it);
+  for (const f of Object.values(remote.floorsData || {})){ if (f.plan?.img?.startsWith('ref:')) imgs.push(f.plan); for (const it of f.items || []) if (it.img?.startsWith('ref:')) imgs.push(it); }
+  for (const o of imgs){
+    const h = o.img.slice(4);
+    let r = await wsCall({type:getType, key:`${SYNC_KEY}_img_${h}`}).catch(() => null);
+    if (!r?.value && getType !== 'frontend/get_system_data') r = await wsCall({type:'frontend/get_system_data', key:`${SYNC_KEY}_img_${h}`}).catch(() => null);
+    o.img = r?.value || '';
+    if (o.img) syncedImgs.add(h); else try { logAdd('fehler', 'warning', 'Bild aus Home Assistant fehlt (' + h + ')'); } catch(err){}
+  }
+}
+// Liefert true, wenn ein neuerer gemeinsamer Stand übernommen wurde
+async function pullSys(){
+  if (!sysOk) return false;
+  let res;
+  try { res = await wsCall({type:'frontend/get_system_data', key:SYNC_KEY}); }
+  catch(e){ sysOk = false; return false; }
+  const remote = res?.value?.state;
+  if (HASS?.user?.is_admin && (state.plan || state.items.length) && (remote?.savedAt || 0) < (state.savedAt || 0)) sysStale = true;   // gemeinsamen Stand nachziehen
+  if (!remote || (remote.savedAt || 0) <= lastSys()) return false;
+  if (HASS?.user?.is_admin && (state.savedAt || 0) >= (remote.savedAt || 0)) return false;   // eigener Stand ist neuer
+  await loadImgRefs(remote, 'frontend/get_system_data');
+  applyRemote(remote); setLastSys(remote.savedAt);
+  try { logAdd('verbindung', 'info', 'Raumplan aus dem gemeinsamen Speicher geladen'); } catch(err){}
+  return true;
+}
 function scheduleSync(){
   if (!syncChecked) return;            // erst nach dem ersten Abgleich hochladen
   clearTimeout(syncTimer); syncTimer = setTimeout(pushSync, 1500);
@@ -3899,7 +3943,7 @@ async function pushSync(){
   syncBusy = true;
   try {
     const copy = JSON.parse(JSON.stringify(state));
-    const imgFields = [];
+    const imgFields = [], sysList = [];
     if (copy.plan?.img) imgFields.push(copy.plan);
     for (const it of copy.items) if (it.img) imgFields.push(it);
     for (const f of Object.values(copy.floorsData || {})){ if (f.plan?.img) imgFields.push(f.plan); for (const it of f.items || []) if (it.img) imgFields.push(it); }
@@ -3907,10 +3951,12 @@ async function pushSync(){
       if (o.img.startsWith('ref:') || !o.img.startsWith('data:')) continue;
       const h = strHash(o.img);
       if (!syncedImgs.has(h)){ await wsCall({type:'frontend/set_user_data', key:`${SYNC_KEY}_img_${h}`, value:o.img}); syncedImgs.add(h); }
+      sysList.push([h, o.img]);
       o.img = 'ref:' + h;
     }
     copy.items = copy.items.filter(i => i.type !== 'calpt');
     await wsCall({type:'frontend/set_user_data', key:SYNC_KEY, value:{v:1, state:copy}});
+    await pushSys(copy, sysList);
     syncStatus = 'gespeichert ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
   } catch(e){ syncStatus = 'Fehler beim Speichern: ' + (e?.message || e?.code || 'unbekannt'); }
   finally { syncBusy = false; updateSyncInfo(); }
@@ -3919,18 +3965,16 @@ async function pullSync(){
   if (!HASS?.connection || syncBusy) return;
   syncBusy = true;
   try {
+    if (await pullSys()){
+      syncStatus = 'gemeinsamer Stand geladen';
+      if (syncChecked) toast('Raumplan wurde von einem anderen Gerät aktualisiert.');
+      if (!HASS?.user?.is_admin) sysStale = true;   // auch in den eigenen Benutzerdaten ablegen
+      return;
+    }
     const res = await wsCall({type:'frontend/get_user_data', key:SYNC_KEY});
     const remote = res?.value?.state;
     if (remote && (remote.savedAt || 0) > (state.savedAt || 0)){
-      const imgs = [];
-      if (remote.plan?.img?.startsWith('ref:')) imgs.push(remote.plan);
-      for (const it of remote.items || []) if (it.img?.startsWith('ref:')) imgs.push(it);
-      for (const f of Object.values(remote.floorsData || {})){ if (f.plan?.img?.startsWith('ref:')) imgs.push(f.plan); for (const it of f.items || []) if (it.img?.startsWith('ref:')) imgs.push(it); }
-      for (const o of imgs){
-        const h = o.img.slice(4);
-        const r = await wsCall({type:'frontend/get_user_data', key:`${SYNC_KEY}_img_${h}`});
-        o.img = r?.value || ''; syncedImgs.add(h);
-      }
+      await loadImgRefs(remote, 'frontend/get_user_data');
       applyRemote(remote);
       syncStatus = 'aus Home Assistant geladen';
       if (syncChecked) toast('Raumplan wurde von einem anderen Gerät aktualisiert.');
@@ -3938,7 +3982,7 @@ async function pullSync(){
       syncChecked = true; syncBusy = false; await pushSync(); return;
     } else syncStatus = 'aktuell';
   } catch(e){ syncStatus = 'Home Assistant nicht erreichbar: ' + (e?.message || e?.code || 'unbekannt'); }
-  finally { syncBusy = false; syncChecked = true; updateSyncInfo(); }
+  finally { syncBusy = false; syncChecked = true; updateSyncInfo(); if (sysStale){ sysStale = false; scheduleSync(); } }
 }
 function applyRemote(remote){
   remote.items = (remote.items || []).filter(i => PIN_TYPES.includes(i.type));
