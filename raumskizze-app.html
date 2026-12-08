@@ -1158,6 +1158,7 @@ function heatInfo(it){
     let cur = numOr(a.current_temperature), src = null;
     if (cur == null){ const t = deviceTempSensor(s.entity_id); if (t){ cur = +t.state; src = t.entity_id; } }
     return {climate:true, name:a.friendly_name, cur, src, offline, target:numOr(a.temperature), action, mode:s.state, unit,
+            stale:['unknown', 'unavailable'].includes(s.state), seen:lastSeen(s),
             step:numOr(a.target_temp_step) || 0.5, min:numOr(a.min_temp) ?? 5, max:numOr(a.max_temp) ?? 30};
   }
   return {climate:false, name:a.friendly_name, cur:numOr(s.state), offline, unit:a.unit_of_measurement || unit};
@@ -1167,15 +1168,31 @@ const fmtT = (v, u='°C') => v == null ? '–' : `${fmt(v,1)} ${u}`;
 function heatStatus(h){
   if (!h) return '';
   if (!h.climate) return 'Temperatursensor';
+  if (h.stale) return `keine Rückmeldung vom Thermostat${h.seen ? ' · letzter Stand ' + agoText(h.seen) : ''} – Werte evtl. veraltet`;
   const act = {heating:'heizt gerade', idle:'heizt nicht', off:'aus', cooling:'kühlt', drying:'trocknet', fan:'Lüfter'}[h.action] || '';
   const md = {heat:'Heizen', auto:'Automatik', heat_cool:'Automatik', off:'Aus', cool:'Kühlen', dry:'Trocknen', fan_only:'Lüfter'}[h.mode] || h.mode;
-  return [act, md && `Modus: ${md}`].filter(Boolean).join(' · ');
+  return [act, md && `Modus: ${md}`, h.seen && `Stand ${agoText(h.seen)}`].filter(Boolean).join(' · ');
+}
+// Thermostat meldet nichts? Nach einem gleichnamigen bzw. im selben Raum liegenden, aktiven Thermostat suchen
+function heatAlt(it){
+  const h = heatInfo(it); if (!h?.climate || !h.stale || !HASS) return [];
+  const norm = x => (x || '').toLowerCase().replace(/[^a-zäöüß0-9]/g, '');
+  const areaOf = id => { const e = HASS.entities?.[id]; return e?.area_id || (e?.device_id && HASS.devices?.[e.device_id]?.area_id) || null; };
+  const myName = norm(h.name), myArea = areaOf(it.entity);
+  return Object.values(HASS.states).filter(x => x.entity_id.startsWith('climate.') && x.entity_id !== it.entity && !['unknown', 'unavailable'].includes(x.state)
+    && ((myName && norm(x.attributes.friendly_name) === myName) || (myArea && areaOf(x.entity_id) === myArea)));
 }
 function heatHtml(it){
   const h = heatInfo(it);
   let out = `<div class="temps" data-act="ht-chart" title="Verlauf anzeigen" style="cursor:pointer"><div><span class="lbl">Ist</span><b id="heatCur">${fmtT(h?.cur, h?.unit)}</b></div>
     <div><span class="lbl">Soll</span><b id="heatTgt">${h?.climate ? fmtT(h.target, h.unit) : '–'}</b></div></div>
     <small id="heatStat" class="note">${esc(heatStatus(h))}</small>`;
+  out += `<small class="note" style="opacity:.7">${esc(it.entity)}</small>`;
+  for (const x of heatAlt(it).slice(0, 2)){
+    const xa = x.attributes;
+    out += `<p class="note">⚠ Dieses Thermostat meldet keine aktuellen Werte. In Home Assistant gibt es „${esc(xa.friendly_name || x.entity_id)}“ (${esc(x.entity_id)}: Ist ${fmtT(numOr(xa.current_temperature))}, Soll ${fmtT(numOr(xa.temperature))}).</p>
+      <div class="row"><button class="btn" data-act="ht-use" data-ent="${esc(x.entity_id)}">Stattdessen dieses verwenden</button></div>`;
+  }
   if (h?.climate) out += `<div class="row"><button class="btn" data-act="ht-down">− ${fmt(h.step,1)} °</button><button class="btn" data-act="ht-up">＋ ${fmt(h.step,1)} °</button></div>`;
   return out;
 }
@@ -1417,6 +1434,7 @@ insp.addEventListener('click', e => {
     if (act === 'color'){ it.color = b.dataset.v; rebuildItem(it); }
     if (act === 'pic'){ picTarget = it.id; $('#filePic').click(); return; }
     if (act === 'ht-up'){ heatCmd(it, 1); return; }
+    if (act === 'ht-use'){ const old = it.entity; it.entity = b.dataset.ent; save(); logAdd('app', 'info', `Heizkörper neu zugeordnet: ${old} → ${it.entity}`); select({kind:'item', id:it.id}); toast('Thermostat neu zugeordnet.'); return; }
     if (act === 'ht-down'){ heatCmd(it, -1); return; }
     if (act === 'cal-mark'){
       const v = HASS ? (it.entity && HASS.states[it.entity]) || vacState() : null, c = vacCam(v);
