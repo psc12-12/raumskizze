@@ -241,6 +241,15 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .ks-chips span.hot{background:#fde3d6;color:#a43a12;border-color:#f0a27e}
 .ks-chips span.warn{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
 .ks-chips span.err{background:#fbd8d4;color:#a8231a;border-color:#e2766b}
+.ks-sec{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.ks-sec[data-act]{cursor:pointer}.ks-sec small{font-size:12px;color:var(--muted);line-height:1.35}
+.ks-sec.warn{border-color:var(--warn);background:var(--warn-soft)}
+.ks-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.ks-h b{font-size:17px;font-variant-numeric:tabular-nums}
+.ks-bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.ks-bar i{display:block;height:100%;background:linear-gradient(90deg,#5b9bd5,#f0b323 60%,#e8452c)}
+.ks-bar.low i{background:#5b9bd5}
+.ks-rows{display:grid;gap:6px}
+.ks-row{display:grid;grid-template-columns:1fr auto;gap:0 8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer}
+.ks-row b{font-variant-numeric:tabular-nums}.ks-row small{grid-column:1/-1;font-size:11.5px;color:var(--muted)}
 .ks-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .ks-grid div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0;cursor:pointer}
 .ks-grid div small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1391,7 +1400,7 @@ insp.addEventListener('click', e => {
     else openChart([it.entity], title);
     return;
   }
-  if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title); return; }
+  if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title, b.dataset.multi ? {multi:true, labels:b.dataset.multi.split(',')} : undefined); return; }
   if (act === 'en-src'){ enChart = {settings:true}; $('#enBack').innerHTML = sourcesHtml(); insp.scrollTop = 0; requestAnimationFrame(() => $('#enFlip').classList.add('flipped')); return; }
   if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
@@ -2951,6 +2960,7 @@ function chartNowText(){
   const sts = c.ids.map(id => HASS.states[id]).filter(Boolean);
   if (!sts.length) return '–';
   if (c.attr){ const v = numOr(sts[0].attributes[c.attr]); return v == null ? '–' : fmtT(v); }
+  if (c.multi) return sts.map(st => fmtState(st)).join(' · ');
   if (sts.length > 1 || chartIsPower()) return fmtW(sts.reduce((a, st) => a + (toW(st) || 0), 0));
   return fmtState(sts[0]);
 }
@@ -3028,7 +3038,7 @@ async function loadYearChart(c){
   try { y = await fetchYearStats(c.ids); } catch(e){}
   if (enChart !== c || !$('#chBox')) return true;
   if (!y || !y.rows.some(r => r.length)) return false;
-  const power = c.ids.length > 1 || chartIsPower();
+  const power = !c.multi && (c.ids.length > 1 || chartIsPower());
   const unit = power ? 'W' : (HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
   const N = 365, day = 86400e3, k0 = t => Math.floor((t - y.start) / day);
   const vals = new Array(N).fill(null), lows = new Array(N).fill(null), highs = new Array(N).fill(null);
@@ -3056,7 +3066,7 @@ async function loadChart(){
   if (h && c.tgtEnt){ try { const tg = await fetchAttrHistory(c.tgtEnt, Math.min(c.hours, 24 * 30), 'temperature'); ref = bucketize(tg.series[0], h.start, h.end, 220, v => numOr(v)); if (!ref.some(v => v != null)) ref = null; } catch(e){} }
   if (enChart !== c || !$('#chBox')) return;
   if (!h){ $('#chBox').innerHTML = '<p class="note">Der Verlauf konnte nicht geladen werden.</p>'; return; }
-  const power = c.ids.length > 1 || chartIsPower();
+  const power = !c.multi && (c.ids.length > 1 || chartIsPower());
   const unit = power ? 'W' : (HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
   // Einheiten je Reihe in Watt umrechnen
   const N = 220;
@@ -3073,16 +3083,23 @@ async function loadChart(){
     $('#chStats').innerHTML = '';
     return;
   }
+  if (c.multi){
+    drawChart(rows[0], h.start, h.end, unit, false, null, null, rows.slice(1));
+    const cols = ['#f5b400', '#e8452c', '#2f7bd8'];
+    if ($('#chNote')) $('#chNote').innerHTML = (c.labels || []).map((l, i) => `<span style="color:${cols[i]}">●</span> ${esc(l)}`).join(' · ');
+    return;
+  }
   const vals = new Array(N).fill(null).map((_, k) => { let any = false, sum = 0; for (const r of rows){ if (r[k] != null){ any = true; sum += r[k]; } } return any ? sum : null; });
   drawChart(vals, h.start, h.end, c.attr ? '°C' : unit, power, null, ref);
   if (ref && $('#chNote')) $('#chNote').textContent = 'Linie = Ist-Temperatur · gestrichelt = Soll-Temperatur';
 }
-function drawChart(vals, t0, t1, unit, power, band, ref){
+function drawChart(vals, t0, t1, unit, power, band, ref, extras){
   const W = 320, H = 170, L = 46, R = 10, T = 10, B = 22, n = vals.length;
   const nums = vals.filter(v => v != null);
   let lo = Math.min(...nums), hi = Math.max(...nums);
   if (band){ const bl = band.lows.filter(v => v != null), bh = band.highs.filter(v => v != null); if (bl.length) lo = Math.min(lo, ...bl); if (bh.length) hi = Math.max(hi, ...bh); }
   if (ref){ const rr = ref.filter(v => v != null); if (rr.length){ lo = Math.min(lo, ...rr); hi = Math.max(hi, ...rr); } }
+  for (const ex of extras || []){ const rr = ex.filter(v => v != null); if (rr.length){ lo = Math.min(lo, ...rr); hi = Math.max(hi, ...rr); } }
   if (power || unit === '%') lo = Math.min(0, lo);
   if (unit === '%') hi = Math.max(hi, Math.min(100, hi * 1.1));
   if (hi === lo){ hi += 1; lo -= power ? 0 : 1; }
@@ -3093,6 +3110,7 @@ function drawChart(vals, t0, t1, unit, power, band, ref){
   vals.forEach((v, k) => { if (v == null) return; d += (first < 0 ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1) + ' '; if (first < 0) first = k; lastK = k; });
   const area = `${d}L${X(lastK).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} L${X(first).toFixed(1)} ${Y(Math.max(lo, 0 >= lo && 0 <= hi ? 0 : lo)).toFixed(1)} Z`;
   const yt = [lo, (lo + hi) / 2, hi].map(v => `<line class="ch-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="ch-ax" x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${esc(fv(v))}</text>`).join('');
+  const exD = (extras || []).map(ex => { let p = '', st = true; ex.forEach((v, k) => { if (v == null){ st = true; return; } p += (st ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1) + ' '; st = false; }); return p; });
   let refD = '';
   if (ref){ let st = true; ref.forEach((v, k) => { if (v == null){ st = true; return; } refD += (st ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1) + ' '; st = false; }); }
   let bandD = '';
@@ -3110,6 +3128,7 @@ function drawChart(vals, t0, t1, unit, power, band, ref){
     ${yt}${xt}
     ${bandD ? `<path class="ch-band" d="${bandD}"/>` : `<path class="ch-area" d="${area}" fill="url(#chGrad)"/>`}
     ${refD ? `<path class="ch-ref" d="${refD}"/>` : ''}
+    ${exD.map((p, i) => p ? `<path d="${p}" fill="none" stroke="${['#e8452c', '#2f7bd8'][i] || '#888'}" stroke-width="2" stroke-linejoin="round"/>` : '').join('')}
     <path class="ch-line" d="${d}" pathLength="1"/>
     <circle class="ch-dot" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
     <circle class="ch-dot2" cx="${X(lastK).toFixed(1)}" cy="${Y(lv).toFixed(1)}" r="3.5"/>
@@ -3126,7 +3145,7 @@ function drawChart(vals, t0, t1, unit, power, band, ref){
     const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / (W - L - R) * n - 0.5)));
     const v = vals[k]; if (v == null) return;
     const t = new Date(t0 + span * (k + 0.5) / n);
-    const lbl = `${span <= 48 * 3600e3 ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : year ? t.toLocaleDateString('de-DE', {day:'numeric', month:'short'}) : t.toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'})} · ${fv(v)}${band && band.lows[k] != null ? ` (${fv(band.lows[k])}–${fv(band.highs[k])})` : ''}${ref && ref[k] != null ? ` · Soll ${fv(ref[k])}` : ''}`;
+    const lbl = `${span <= 48 * 3600e3 ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : year ? t.toLocaleDateString('de-DE', {day:'numeric', month:'short'}) : t.toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'})} · ${fv(v)}${band && band.lows[k] != null ? ` (${fv(band.lows[k])}–${fv(band.highs[k])})` : ''}${ref && ref[k] != null ? ` · Soll ${fv(ref[k])}` : ''}${(extras || []).map(ex => ex[k] != null ? ' · ' + fv(ex[k]) : '').join('')}`;
     cur.setAttribute('x1', X(k)); cur.setAttribute('x2', X(k)); cur.setAttribute('visibility', 'visible');
     const tx = tip.querySelector('text'); tx.textContent = lbl;
     const tw = lbl.length * 5.6 + 10, px = Math.min(W - R - tw, Math.max(L, X(k) - tw / 2)), py = Math.max(T, Y(v) - 24);
@@ -3229,6 +3248,64 @@ function kesselInfo(it){
   const ladung = ksNum(it, 'puffer_ladezustand');
   return {temp, status, phase, anlage, err, burning, nachlegen, ladung, unit:ks(it, 'kesseltemperatur_ist')?.attributes.unit_of_measurement || '°C'};
 }
+/* Puffer, Pellets, Wartung */
+const PUF_CP = 1.163;   // Wh je Liter und Kelvin (Wasser)
+var ksTrend = {t:0, busy:false, puf:null, pel:null, bh:null};
+const ksPellet = it => !!ksFind(it, /pelletverbrauch/);
+const pufLiter = () => +state.pufferLiter || 300;
+function pufInfo(it){
+  const o = ksNum(it, 'puffer_temperatur_oben'), m = ksNum(it, 'puffer_temperatur_mitte'), u = ksNum(it, 'puffer_temperatur_unten');
+  const kalt = ksNum(it, 'puffer_1_temperatur_kalt') ?? 40, warm = ksNum(it, 'puffer_1_temperatur_warm') ?? 80;
+  const ts = [o, m, u].filter(v => v != null), avg = ts.length ? ts.reduce((a, b) => a + b, 0) / ts.length : null;
+  let lad = ksNum(it, 'puffer_ladezustand');
+  if (lad == null && avg != null) lad = Math.max(0, Math.min(100, (avg - kalt) / (warm - kalt) * 100));
+  const V = pufLiter(), eMax = V * PUF_CP * (warm - kalt) / 1000, e = avg == null ? null : Math.max(0, V * PUF_CP * (avg - kalt) / 1000);
+  const sl = ksTrend.puf, hoursLeft = sl != null && sl < -0.3 && lad != null ? lad / -sl : null;
+  return {o, m, u, kalt, warm, lad, e, eMax, V, slope:sl, hoursLeft, kesselV:ksNum(it, 'puffer_1_grosse')};
+}
+function pelletInfo(it){
+  const lager = ksNum(it, 'aktueller_lagerinhalt'), seit = numOr(ksFind(it, /verbrauch.*(letzte|fu|fü)/)?.state);
+  const md = /(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(ksFind(it, /letzte_f(u|ue|ü)llung$/)?.state || '');
+  const since = md ? new Date(+md[3] < 100 ? 2000 + +md[3] : +md[3], md[2] - 1, +md[1]) : null;
+  const days = since ? (Date.now() - since) / 864e5 : null;
+  const avg = seit != null && days > 3 ? seit / days : null, recent = ksTrend.pel;
+  const rate = Math.max(avg || 0, recent || 0) || null;   // vorsichtig: den höheren Verbrauch nehmen
+  return {lager, seit, since, avg, recent, rate, daysLeft:lager != null && rate ? lager / rate : null};
+}
+function wartInfo(it){
+  const rest = ksNum(it, 'kessel_restlaufzeit_wartung');
+  return {rest, daysLeft:rest != null && ksTrend.bh > 0.05 ? rest / ksTrend.bh : null};
+}
+function durText(days){
+  if (days == null) return '';
+  if (days < 1) return `ca. ${Math.max(1, Math.round(days * 24))} h`;
+  if (days < 60) return `ca. ${Math.round(days)} Tage`;
+  if (days < 540) return `ca. ${Math.round(days / 30.4)} Monate`;
+  return `ca. ${fmt(days / 365, 1)} Jahre`;
+}
+const hmText = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+// Trends aus dem Verlauf (alle 10 Minuten): Puffer %/h (3 h), Pellets kg/Tag (7 Tage), Betriebsstunden h/Tag (7 Tage)
+async function ksRefreshTrend(it){
+  if (ksTrend.busy || !HASS?.connection) return; ksTrend.busy = true;
+  try {
+    const lad = ks(it, 'puffer_ladezustand'), ver = ksFind(it, /verbrauch.*(letzte|fu|fü)/), bh = ks(it, 'kessel_betriebsstunden');
+    if (lad){ const h = await fetchHistory([lad.entity_id], 3), N = 36, b = bucketize(h.series[0], h.start, h.end, N, v => numOr(v));
+      const pts = b.map((v, k) => [k * 3 / N, v]).filter(p => p[1] != null);
+      if (pts.length > 5){ const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+        const num = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0), den = pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0);
+        ksTrend.puf = den ? num / den : null; } }
+    const diff = async (st, hours) => { if (!st) return null; const h = await fetchHistory([st.entity_id], hours);
+      const v = (h.series[0] || []).map(x => ({t:x.t, v:numOr(x.s)})).filter(x => x.v != null); if (v.length < 2) return null;
+      const a = v[0], z = v[v.length - 1], d = (Date.now() - Math.max(a.t, h.start)) / 864e5; return z.v >= a.v && d > 0.5 ? (z.v - a.v) / d : null; };
+    ksTrend.pel = await diff(ver, 24 * 7);
+    ksTrend.bh = await diff(bh, 24 * 7);
+    ksTrend.t = Date.now();
+  } catch(e){} finally { ksTrend.busy = false; }
+}
+setInterval(() => {
+  const it = [...state.items, ...Object.values(state.floorsData || {}).flatMap(d => d.items || [])].find(i => i.type === 'kessel');
+  if (it && HASS && Date.now() - ksTrend.t > 10 * 60e3) ksRefreshTrend(it);
+}, 30e3);
 function kesselGauge(t){
   const v = Math.max(0, Math.min(100, t ?? 0)), a0 = Math.PI * 0.8, a1 = Math.PI * 2.2, ang = a0 + (a1 - a0) * v / 100;
   const pt = (a, r) => [60 + r * Math.cos(a), 62 + r * Math.sin(a)];
@@ -3253,22 +3330,45 @@ function kesselTank(it){
 function kesselBody(it){
   const ki = kesselInfo(it), p = kesselPrefix(it);
   if (!p) return '<p class="note">Keine HDG-Kesseldaten gefunden.</p>';
-  const v = (key, label, d) => { const st = key instanceof RegExp ? ksFind(it, key) : ks(it, key); if (!st) return ''; return `<div data-act="en-chart" data-ids="${esc(st.entity_id)}" data-title="${esc(label)}"><small>${esc(label)}</small><b>${esc(st.state === 'unavailable' ? '–' : (numOr(st.state) != null ? fmt(+st.state, d ?? (Math.abs(+st.state) < 10 ? 1 : 0)) + (st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : '') : st.state))}</b></div>`; };
+  const v = (key, label, d) => { const st = key instanceof RegExp ? ksFind(it, key) : ks(it, key); if (!st || ['unavailable', 'unknown', ''].includes(st.state)) return ''; return `<div data-act="en-chart" data-ids="${esc(st.entity_id)}" data-title="${esc(label)}"><small>${esc(label)}</small><b>${esc(st.state === 'unavailable' ? '–' : (numOr(st.state) != null ? fmt(+st.state, d ?? (Math.abs(+st.state) < 10 ? 1 : 0)) + (st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : '') : st.state))}</b></div>`; };
   const chips = [ki.status && `<span class="${ki.burning ? 'hot' : ''}">${ki.burning ? '🔥 ' : ''}${esc(ki.status)}</span>`, ki.phase && `<span>${esc(ki.phase)}</span>`,
     ki.anlage && `<span class="${ki.err ? 'err' : ''}">Anlage: ${esc(ki.anlage)}</span>`, ki.nachlegen && '<span class="warn">🪵 Nachlegen</span>'].filter(Boolean).join('');
   const sel = (key, label) => { const st = ks(it, key, 'select'); if (!st) return ''; return `<div class="field"><label class="lbl" for="ks_${key}">${esc(label)}</label><select id="ks_${key}" data-ks-select="${esc(st.entity_id)}">${(st.attributes.options || []).map(o => `<option${o === st.state ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`; };
-  const upd = HASS.states[`button.${p}alles_aktualisieren`];
+  const upd = HASS.states[`button.${p}alles_aktualisieren`], pel = ksPellet(it), pi = pufInfo(it), pe = pelletInfo(it), wi = wartInfo(it);
+  const ladSt = ks(it, 'puffer_ladezustand');
+  const pufTrend = ki.burning ? '🔥 Kessel heizt – Puffer wird geladen'
+    : pi.slope != null && pi.slope > 0.3 ? 'Puffer wird geladen'
+    : pi.hoursLeft != null ? `reicht noch ${durText(pi.hoursLeft / 24)} · Kessel startet voraussichtlich ~ ${hmText(Date.now() + pi.hoursLeft * 3600e3)}`
+    : pi.slope != null ? 'Puffer hält die Wärme' : 'Verbrauch wird noch ermittelt …';
+  const hk = n => { const vi = ks(it, `hk${n}_vorlauftemperatur_ist`); if (!vi) return '';
+    const name = ks(it, `heizkreis_${n}_system`)?.state || ks(it, `hk${n}_bezeichnung`)?.state || 'Heizkreis ' + n, so = ksNum(it, `hk${n}_vorlauftemperatur_soll`), pu = ks(it, `hk${n}_pumpe_status`)?.state;
+    return `<div class="ks-row" data-act="en-chart" data-ids="${esc(vi.entity_id)}" data-title="${esc(name)} · Vorlauf"><span>${esc(name)}</span><b>${fmtT(numOr(vi.state))}</b><small>${so != null ? 'Soll ' + fmt(so, 0) + '°' : ''}${pu ? ' · Pumpe ' + esc(pu.toLowerCase()) : ''}</small></div>`; };
+  const pufHtml = pi.lad == null ? '' : `<div class="ks-sec"${ladSt ? ` data-act="en-chart" data-ids="${esc(ladSt.entity_id)}" data-title="Puffer-Ladezustand"` : ''}>
+      <div class="ks-h"><span class="lbl">Puffer · ${fmt(pi.V, 0)} L</span><b>${fmt(pi.lad, 0)} %</b></div>
+      <div class="ks-bar${pi.lad < 15 ? ' low' : ''}"><i style="width:${Math.max(2, Math.min(100, pi.lad))}%"></i></div>
+      <small>${pi.e != null ? `${fmt(pi.e, 1)} von ${fmt(pi.eMax, 0)} kWh nutzbar · ` : ''}${esc(pufTrend)}</small></div>`;
+  const pelHtml = !pel || pe.lager == null ? '' : `<div class="ks-sec" data-act="en-chart" data-ids="${esc(ks(it, 'aktueller_lagerinhalt').entity_id)}" data-title="Pelletvorrat">
+      <div class="ks-h"><span class="lbl">Pellets</span><b>${fmt(pe.lager, 0)} kg</b></div>
+      <small>${pe.daysLeft != null ? `reicht ${durText(pe.daysLeft)}` : 'Reichweite wird ermittelt …'}${pe.avg != null ? ` · Ø ${fmt(pe.avg, 0)} kg/Tag seit ${pe.since.toLocaleDateString('de-DE', {day:'numeric', month:'numeric'})}` : ''}${pe.recent != null ? ` · letzte 7 Tage ${fmt(pe.recent, 0)} kg/Tag` : ''}</small></div>`;
+  const wartHtml = wi.rest == null ? '' : `<div class="ks-sec${wi.rest < 100 ? ' warn' : ''}"><div class="ks-h"><span class="lbl">🔧 Wartung</span><b>in ${fmt(wi.rest, 0)} h</b></div>${wi.daysLeft != null ? `<small>bei aktueller Laufzeit ${durText(wi.daysLeft)}</small>` : ''}</div>`;
   return `<div class="ks-chips">${chips}</div>
     <div class="ks-top">
       <div class="ks-card" data-act="en-chart" data-ids="sensor.${esc(p)}kesseltemperatur_ist" data-title="Kesseltemperatur"><small class="lbl">Kessel</small>${kesselGauge(ki.temp)}</div>
-      <div class="ks-card" data-act="en-chart" data-ids="${['oben','mitte','unten'].map(x => `sensor.${p}puffer_temperatur_${x}`).filter(x => HASS.states[x]).join(',')}" data-title="Pufferspeicher"><small class="lbl">Puffer</small>${kesselTank(it)}</div>
+      <div class="ks-card" data-act="en-chart" data-multi="oben,Mitte,unten" data-ids="${['oben','mitte','unten'].map(x => `sensor.${p}puffer_temperatur_${x}`).filter(x => HASS.states[x]).join(',')}" data-title="Puffertemperaturen"><small class="lbl">Puffer</small>${kesselTank(it)}</div>
     </div>
+    ${pufHtml}${pelHtml}
+    ${hk(1) || hk(2) ? `<span class="lbl">Heizkreise</span><div class="ks-rows">${hk(1)}${hk(2)}</div>` : ''}
+    ${wartHtml}
     <span class="lbl">Kessel</span>
     <div class="ks-grid">${v('kesselleistung_ist', 'Leistung')}${v('kessel_rucklauftemperatur_ist', 'Rücklauf')}${v('kessel_abgastemperatur_ist', 'Abgas')}${v('brennraumtemperatur', 'Brennraum')}${v('kessel_restsauerstoff_ist', 'Restsauerstoff')}${v('kessel_betriebsstunden', 'Betriebsstunden', 0)}</div>
     <span class="lbl">Wärme</span>
-    <div class="ks-grid">${v('ww1_temperatur_ist', 'Warmwasser')}${v('hk1_vorlauftemperatur_ist', 'Heizkreis 1')}${v('hk2_vorlauftemperatur_ist', 'Heizkreis 2')}${v('puffer_ladezustand', 'Puffer geladen')}${v('aussentemperatur', 'Außen (Kessel)')}</div>
+    <div class="ks-grid">${v('ww1_temperatur_ist', 'Warmwasser')}${v('aussentemperatur', 'Außen (Kessel)')}${v('kessel_wirkungsgrad', 'Wirkungsgrad', 0)}</div>
     <span class="lbl">Brennstoff</span>
-    <div class="ks-grid">${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}${v(/verbrauch.*(letzte|fu|fü)/, 'Verbrauch seit Füllung')}</div>
+    <div class="ks-grid">${pel ? `${v(/verbrauch.*(letzte|fu|fü)/, 'Verbrauch seit Füllung', 0)}${v(/pelletverbrauch_insgesamt/, 'Verbrauch gesamt', 1)}${v(/letzte_f(u|ue|ü)llung$/, 'Letzte Füllung')}`
+      : `${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}${v(/verbrauch.*(letzte|fu|fü)/, 'Verbrauch seit Füllung')}`}</div>
+    <details class="field"><summary class="lbl" style="cursor:pointer">⚙ Puffergröße</summary>
+      <label class="note" style="display:flex;gap:8px;align-items:center">Inhalt <input id="ksLiter" type="number" min="50" max="5000" step="50" value="${fmt(pi.V, 0).replace('.', '')}" style="width:90px"> Liter</label>
+      ${pi.kesselV && Math.abs(pi.kesselV - pi.V) > 20 ? `<p class="note">Am Kessel ist der Puffer mit ${fmt(pi.kesselV, 0)} L eingetragen. Die kWh-Werte des Kessels sind deshalb zu hoch – der Raumplaner rechnet mit ${fmt(pi.V, 0)} L. Tipp: Lass die Puffergröße am Kessel korrigieren (Puffer 1 → Größe), dann stimmt auch die Nachlege-Optimierung des Kessels.</p>` : ''}</details>
     ${sel('hk1_betriebsart', 'Heizkreis 1 Betriebsart')}${sel('hk2_betriebsart', 'Heizkreis 2 Betriebsart')}
     ${upd ? `<div class="row"><button class="btn" data-act="ks-refresh" data-ent="${esc(upd.entity_id)}">⟳ Alle Kesselwerte aktualisieren</button></div>` : ''}
     <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>
@@ -3296,7 +3396,7 @@ function kesselPanelHtml(it){
 }
 setInterval(() => {
   if (sel?.kind !== 'kessel' || enChart || !$('#ksBody')) return;
-  if (document.activeElement && $('#ksBody').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+  if (document.activeElement && $('#ksBody').contains(document.activeElement) && ['SELECT', 'INPUT'].includes(document.activeElement.tagName)) return;
   const it = findItem(sel.id); if (!it) return;
   const h = kesselBody(it); if ($('#ksBody').innerHTML !== h) $('#ksBody').innerHTML = h;
 }, 3000);
@@ -3411,7 +3511,7 @@ function updateFloorDots(){
         if (st.state === 'unavailable'){ attn = true; why.push('nicht erreichbar'); }
         if (it.type === 'melder' && melderInfo(it).cls === 'alarm'){ attn = true; why.push('Alarm'); }
         if (it.type === 'feuchte' && feuchteInfo(it).cls === 'fwet'){ attn = true; why.push('zu feucht'); }
-        if (it.type === 'kessel'){ const ki = kesselInfo(it); if (ki.err){ attn = true; why.push('Kesselstörung'); } else if (ki.nachlegen){ attn = true; why.push('Holz nachlegen'); } }
+        if (it.type === 'kessel'){ const ki = kesselInfo(it); if (ki.err){ attn = true; why.push('Kesselstörung'); } else if (ki.nachlegen && !ksPellet(it)){ attn = true; why.push('Holz nachlegen'); } }
         if (['opening', 'closing'].includes(st.state)){ attn = true; why.push('Rollo fährt'); } }
       const v = d.vacuum && HASS.states[d.vacuum]; if (v && ['cleaning', 'returning', 'error'].includes(v.state)){ attn = true; why.push('Sauger ' + (VAC_ST[v.state] || v.state)); }
     }
@@ -3420,7 +3520,7 @@ function updateFloorDots(){
     b.title = b.getAttribute('aria-label');
   }
 }
-insp.addEventListener('change', e => { if (e.target.dataset.ksSelect){ haCall('select', 'select_option', {entity_id:e.target.dataset.ksSelect, option:e.target.value}); toast('Betriebsart geändert.'); } });
+insp.addEventListener('change', e => { if (e.target.id === 'ksLiter'){ const l = Math.round(+e.target.value); if (l >= 50 && l <= 5000){ state.pufferLiter = l; save(); toast(`Puffer: ${l} Liter.`); } return; } if (e.target.dataset.ksSelect){ haCall('select', 'select_option', {entity_id:e.target.dataset.ksSelect, option:e.target.value}); toast('Betriebsart geändert.'); } });
 insp.addEventListener('input', e => { if (e.target.id === 'lblName'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.name = e.target.value; save(); } } });
 $('#tbFloor').addEventListener('click', e => { const b = e.target.closest('button[data-floor]'); if (b) switchFloor(b.dataset.floor); });
 renderFloorBar();
@@ -3485,7 +3585,13 @@ function checkHealth(){
   if (hass){
     const allIt = [...state.items, ...Object.values(state.floorsData || {}).flatMap(d => d.items || [])];
     for (const it of allIt) if (it.type === 'feuchte'){ const fi = feuchteInfo(it); if (fi.cls === 'fwet') probs.push({warn:true, title:`💧 ${fi.name}: ${fi.text} – zu feucht`, detail:'Schimmelgefahr · lüften oder entfeuchten'}); }
-    for (const it of allIt) if (it.type === 'kessel'){ const ki = kesselInfo(it); if (ki.err) probs.unshift({title:`🔥 Heizkessel: Störung`, detail:`Anlage: ${ki.anlage || '–'} · Kessel: ${ki.status || '–'}`}); else if (ki.nachlegen) probs.push({warn:true, title:'🪵 Heizkessel: Holz nachlegen', detail:`Nachlegebedarf · ${ks(it, 'kessel_nachlegebedarf')?.state ?? ''}`}); }
+    for (const it of allIt) if (it.type === 'kessel'){ const ki = kesselInfo(it), pel = ksPellet(it);
+      if (ki.err) probs.unshift({title:`🔥 Heizkessel: Störung`, detail:`Anlage: ${ki.anlage || '–'} · Kessel: ${ki.status || '–'}`});
+      else if (ki.nachlegen && !pel) probs.push({warn:true, title:'🪵 Heizkessel: Holz nachlegen', detail:`Nachlegebedarf · ${ks(it, 'kessel_nachlegebedarf')?.state ?? ''}`});
+      const pi = pufInfo(it); if (!ki.err && !ki.burning && pi.lad != null && pi.lad < 15) probs.push({warn:true, title:`🔥 Puffer fast leer (${fmt(pi.lad, 0)} %)`, detail:'Der Kessel heizt gerade nicht – startet er nicht?'});
+      if (pel){ const pe = pelletInfo(it); if (pe.lager != null && (pe.lager < 1000 || (pe.daysLeft != null && pe.daysLeft < 30)))
+        probs.push({warn:true, title:`🟤 Pellets bestellen: noch ${fmt(pe.lager, 0)} kg`, detail:pe.daysLeft != null ? `reicht ${durText(pe.daysLeft)}` : 'Vorrat wird knapp'}); }
+      const wi = wartInfo(it); if (wi.rest != null && wi.rest < 100) probs.push({warn:true, title:`🔧 Kesselwartung in ${fmt(wi.rest, 0)} h`, detail:'Termin mit dem Kundendienst vereinbaren'}); }
     for (const it of allIt) if (it.type === 'melder' && melderInfo(it).cls === 'alarm'){
       const st = hass.states[it.entity];
       probs.unshift({title:`🚨 ${st?.attributes.friendly_name || it.entity}: ${melderInfo(it).text}`, detail:`Melder · ${it.entity} · ${sinceText(st?.last_changed)}`});
