@@ -93,6 +93,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .field input[type=range],#rolloPos{width:100%;accent-color:var(--accent)}
 .field select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;font:inherit;color:var(--fg);max-width:100%}
 .note{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.bat-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;font-size:13px}
+.bat-list li{display:grid;grid-template-columns:1fr 70px 44px;align-items:center;gap:8px}
+.bat-list .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bat-list .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.bat-list .bar i{display:block;height:100%;background:#2fb36a}
+.bat-list b{text-align:right;font-variant-numeric:tabular-nums}
+.bat-list li.low .bar i{background:#f0b323}.bat-list li.low b{color:#b7791f}.bat-list li.empty .bar i{background:#e23b2a}.bat-list li.empty b{color:#c8341c}
 .lgf{display:flex;flex-wrap:wrap;gap:6px}.lgf .btn{padding:5px 10px;font-size:12px}
 .lglist{flex-shrink:0;height:min(42vh,340px);overflow:auto;border:1px solid var(--line);border-radius:12px;font-size:12px;line-height:1.35}
 .lg{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:6px 10px;border-bottom:1px solid var(--line)}
@@ -114,6 +120,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   width:28px;height:28px;border-radius:50%;border:2px solid var(--panel);padding:0;background:#9aa6ab;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .app:not(.use) .lamp{display:none}
 .gear.mic{top:calc(160px + env(safe-area-inset-top,0px));font-size:20px;line-height:1}
+.gear.heat{top:calc(212px + env(safe-area-inset-top,0px));font-size:19px;line-height:1;opacity:.75}
+.gear.heat.on{opacity:1;background:linear-gradient(135deg,#dbeafe,#dcfce7 50%,#fde2c8);border-color:#f2a33a}
 .gear.mic.rec{background:#e5483b;border-color:#e5483b;animation:micPulse 1.2s ease-in-out infinite}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,72,59,.55)}50%{box-shadow:0 0 0 12px rgba(229,72,59,0)}}
 .as-log{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;padding:2px}
@@ -483,6 +491,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     <button id="btnEdit" class="gear" type="button" aria-label="Einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     <button id="lamp" class="lamp" type="button" aria-label="Verbindungsstatus"></button>
     <button id="btnMic" class="gear mic" type="button" aria-label="Sprachassistent">🎤</button>
+    <button id="btnHeat" class="gear heat" type="button" aria-label="Raumtemperaturen als Farben" title="Raumtemperaturen als Farben" aria-pressed="false">🌡️</button>
     <button id="btnHome" class="gear home" type="button" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
     <div id="wx" class="wx" hidden>
       <div class="wx-card topbar" id="topbar" hidden>
@@ -1387,6 +1396,10 @@ insp.addEventListener('click', e => {
   if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
   if (act === 'en-range'){ enChart.hours = +b.dataset.h; $('#enBack').innerHTML = chartShellHtml(); loadChart(); return; }
+  if (act === 'ks-copy'){ const it = findItem(sel?.id) || state.items.find(i => i.type === 'kessel'); const all = it ? kesselAllEnts(it) : [];
+    const txt = all.map(st => `${st.entity_id}\t${st.state}${st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : ''}\t${st.attributes.friendly_name || ''}`).join('\n');
+    (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast('Liste kopiert.')).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch(e){} ta.remove(); toast(ok ? 'Liste kopiert.' : 'Kopieren nicht möglich.'); });
+    return; }
   if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
   if (act === 'fb-sw'){ const id = b.dataset.id, st = HASS?.states[id]; if (st) fbhSet([id], !fbhOn(st)); return; }
   if (act === 'fb-t'){ const id = b.dataset.id, st = HASS?.states[id]; if (!st) return; const a = st.attributes, step = numOr(a.target_temp_step) || 0.5, cur = numOr(a.temperature);
@@ -1935,6 +1948,56 @@ function updateGlow(it, color){
   if (!sp.visible || sp.position.x !== it.x || sp.position.z !== it.z || sp.material.color.getHex() !== color) invalidate();
   sp.visible = true; sp.position.set(it.x, 0.03, it.z); sp.material.color.setHex(color);
 }
+/* ---------- Raumtemperaturen als Farbfläche ---------- */
+const heatG = new THREE.Group(); scene.add(heatG);
+var heatOn = (() => { try { return localStorage.getItem(KEY + '-heatmap') !== '0'; } catch(e){ return true; } })(), heatLast = 0, heatSig = '';
+const HEAT_STOPS = [[16, [59, 125, 221]], [18.5, [63, 183, 201]], [20.5, [73, 196, 107]], [22.5, [242, 163, 58]], [25, [229, 72, 59]]];
+function roomTempColor(t){
+  if (t <= HEAT_STOPS[0][0]) return HEAT_STOPS[0][1];
+  for (let i = 1; i < HEAT_STOPS.length; i++) if (t <= HEAT_STOPS[i][0]){
+    const [t0, c0] = HEAT_STOPS[i - 1], [t1, c1] = HEAT_STOPS[i], k = (t - t0) / (t1 - t0);
+    return c0.map((v, j) => Math.round(v + (c1[j] - v) * k));
+  }
+  return HEAT_STOPS[HEAT_STOPS.length - 1][1];
+}
+// Temperaturen der Symbole (Heizkörper, Feuchtefühler) je HA-Bereich zusammenfassen
+function roomTemps(){
+  if (!HASS) return [];
+  const g = new Map();
+  for (const it of state.items){
+    let t = null;
+    if (it.type === 'heizung' && it.entity){ const h = heatInfo(it); if (h && !h.stale) t = h.cur; }
+    else if (it.type === 'feuchte' && it.entity){ const ts = feuchteTemp(it.entity); t = ts && ts.state !== 'unavailable' ? numOr(ts.state) : null; }
+    if (t == null || t < 0 || t > 40) continue;
+    const a = itemAreaGuess(it), k = a?.id || 'it_' + it.id;
+    const r = g.get(k) || {name:a?.name || '', ts:[], pts:[]}; r.ts.push(t); r.pts.push([it.x, it.z]); g.set(k, r);
+  }
+  return [...g.values()].map(r => {
+    const x = r.pts.reduce((a, p) => a + p[0], 0) / r.pts.length, z = r.pts.reduce((a, p) => a + p[1], 0) / r.pts.length;
+    const spread = Math.max(0, ...r.pts.map(p => Math.hypot(p[0] - x, p[1] - z)));
+    return {name:r.name, t:r.ts.reduce((a, b) => a + b, 0) / r.ts.length, x, z, rad:Math.min(4.5, Math.max(2.2, spread + 1.6))};
+  });
+}
+function updateHeatMap(force){
+  const now = Date.now(); if (!force && now - heatLast < 3000) return; heatLast = now;
+  const list = useMode && heatOn ? roomTemps() : [];
+  const sig = list.map(r => `${r.x.toFixed(2)},${r.z.toFixed(2)},${r.t.toFixed(1)},${r.rad.toFixed(1)}`).join('|');
+  if (sig === heatSig) return; heatSig = sig;
+  while (heatG.children.length){ const m = heatG.children.pop(); m.geometry.dispose(); m.material.dispose(); }
+  for (const r of list){
+    const [cr, cg, cb] = roomTempColor(r.t);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(r.rad * 2, r.rad * 2), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, opacity:.55, depthWrite:false, fog:false, color:new THREE.Color(`rgb(${cr},${cg},${cb})`)}));
+    m.rotation.x = -Math.PI / 2; m.position.set(r.x, 0.02, r.z); m.renderOrder = 3; heatG.add(m);
+  }
+  invalidate();
+}
+function setHeatMap(on){
+  heatOn = on; try { localStorage.setItem(KEY + '-heatmap', on ? '1' : '0'); } catch(e){}
+  $('#btnHeat').classList.toggle('on', on); $('#btnHeat').setAttribute('aria-pressed', on);
+  updateHeatMap(true);
+  toast(on ? 'Raumfarben an: blau = kühl (unter 18 °C), grün = angenehm (20–22 °C), rot = warm (über 24 °C).' : 'Raumfarben aus.');
+}
+
 /* ---------- Wetter: Außentemperatur und Vorhersage ---------- */
 const WX = {
   'sunny':['☀️','sonnig'], 'clear-night':['🌙','klar'], 'partlycloudy':['⛅','teils bewölkt'], 'cloudy':['☁️','bewölkt'],
@@ -2069,20 +2132,53 @@ function wxNow(){
   return {ws, t, hum, wind, gust, wk, gk:kmh(gust), wUnit, dir:bearing == null ? '' : COMPASS[Math.round(bearing / 45) % 8], feels, cond:ws?.state || '',
           press:numOr(a.pressure), pUnit:a.pressure_unit || 'hPa', src:outS ? 'Außenfühler' : 'Wetterdienst', humSrc:hh.src};
 }
+// Amtliche Warnungen (Integration „DWD Weather Warnings“): Sensoren „Aktuelle Warnstufe“ und „Vorabwarnstufe“
+function dwdSensors(){
+  if (!HASS) return [];
+  return Object.values(HASS.states).filter(st => st.entity_id.startsWith('sensor.') && 'warning_count' in st.attributes
+    && ('region_name' in st.attributes || HASS.entities?.[st.entity_id]?.platform === 'dwd_weather_warnings'));
+}
+const dwdCap = x => String(x || '').toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase());
+function dwdEm(n){ n = n.toLowerCase(); return /glätte|glatteis|frost|eis/.test(n) ? '❄️' : /gewitter/.test(n) ? '⛈️' : /schnee/.test(n) ? '🌨️' : /regen|tauwetter/.test(n) ? '🌧️' : /sturm|orkan|wind|böen/.test(n) ? '💨' : /nebel/.test(n) ? '🌫️' : /hitze|uv/.test(n) ? '☀️' : '⚠️'; }
+function dwdWarnings(){
+  const out = [], seen = new Set();
+  for (const st of dwdSensors()){
+    const a = st.attributes, adv = /advance|vorab/i.test(st.entity_id + ' ' + (a.friendly_name || ''));
+    for (let i = 1; i <= (numOr(a.warning_count) || 0); i++){
+      const name = a[`warning_${i}_name`] || '', head = a[`warning_${i}_headline`] || dwdCap(name), lvl = numOr(a[`warning_${i}_level`]) ?? numOr(st.state) ?? 1;
+      const start = Date.parse(a[`warning_${i}_start`] || ''), end = Date.parse(a[`warning_${i}_end`] || '');
+      if (end && end < Date.now()) continue;
+      const key = name + '|' + start; if (seen.has(key)) continue; seen.add(key);
+      out.push({name:dwdCap(name), head, lvl, adv, start, end, desc:a[`warning_${i}_description`] || '', instr:a[`warning_${i}_instruction`] || '', region:a.region_name || ''});
+    }
+  }
+  return out.sort((x, y) => y.lvl - x.lvl || (x.start || 0) - (y.start || 0));
+}
+function dwdTime(w){
+  const f = t => { const d = new Date(t), today = new Date().toDateString(), tom = new Date(Date.now() + 864e5).toDateString();
+    return (d.toDateString() === today ? '' : d.toDateString() === tom ? 'morgen ' : d.toLocaleDateString('de-DE', {weekday:'short'}) + ' ') + d.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}); };
+  if (!w.start) return ''; return (w.start > Date.now() ? 'ab ' + f(w.start) : 'seit ' + f(w.start)) + (w.end ? ' bis ' + f(w.end) : '');
+}
 function wxHints(){
-  const n = wxNow(), out = []; if (!n.ws && n.t == null) return out;
+  const n = wxNow(), out = [], dwdOn = dwdSensors().length > 0;
+  for (const w of dwdWarnings()){
+    const storm = /sturm|orkan|wind|böen/i.test(w.name), heat = /hitze/i.test(w.name);
+    out.push({em:dwdEm(w.name), short:(w.adv ? 'Vorab: ' : '') + w.name, text:`DWD${w.adv ? '-Vorabinformation' : '-Warnung'}: ${w.head}${dwdTime(w) ? ' (' + dwdTime(w) + ')' : ''}.`,
+      desc:[w.desc, w.instr].filter(Boolean).join(' '), lvl:w.adv ? 'info' : w.lvl >= 3 ? 'alert' : w.lvl >= 2 ? 'warn' : 'info', act:!w.adv && storm && w.lvl >= 2 ? 'open' : !w.adv && heat ? 'close' : null, dwd:true});
+  }
+  if (!n.ws && n.t == null) return out;
   const hours = (wxHourly || []).filter(h => Date.parse(h.datetime) > Date.now() - 30 * 60e3).slice(0, 3);
   const wet = /rain|pouring|snow|hail|lightning/.test(n.cond);
-  if (n.t != null && n.t <= 1 && ((n.hum ?? 0) >= 80 || wet || hours.some(h => /rain|snow|hail/.test(h.condition || ''))))
+  if (!dwdOn && n.t != null && n.t <= 1 && ((n.hum ?? 0) >= 80 || wet || hours.some(h => /rain|snow|hail/.test(h.condition || ''))))
     out.push({em:'❄️', short:'Glätte', text:`Glättegefahr: ${fmt(n.t, 1)} °C${n.hum != null ? ` bei ${fmt(n.hum, 0)} % Luftfeuchte` : ''}. Wege und Einfahrt können glatt sein.`, lvl:'warn'});
-  if ((n.gk ?? 0) >= 60 || (n.wk ?? 0) >= 50 || /windy/.test(n.cond) && (n.wk ?? 0) >= 35)
+  if (!dwdOn && (n.gk ?? 0) >= 60 || !dwdOn && (n.wk ?? 0) >= 50 || !dwdOn && /windy/.test(n.cond) && (n.wk ?? 0) >= 35)
     out.push({em:'💨', short:'Sturm', text:`Starker Wind: ${fmt(n.wk ?? 0, 0)} km/h${n.gk ? `, Böen ${fmt(n.gk, 0)} km/h` : ''}. Rollos ggf. hochfahren, damit sie nicht beschädigt werden.`, lvl:'alert', act:'open'});
   if (/rain|pouring|lightning-rainy/.test(n.cond)) out.push({em:'🌧️', short:'Regen', text:'Es regnet gerade.', lvl:'info'});
   else if (/snow|hail/.test(n.cond)) out.push({em:'🌨️', short:'Schnee', text:'Es schneit gerade.', lvl:'info'});
   else { const r = hours.find(h => (numOr(h.precipitation_probability) ?? 0) >= 60 || /rain|pouring|snow/.test(h.condition || ''));
     if (r){ const m = Math.max(0, Math.round((Date.parse(r.datetime) - Date.now()) / 60e3)), sn = /snow/.test(r.condition || '') || (n.t ?? 5) <= 0, w = sn ? 'Schnee' : 'Regen';
       out.push({em:sn ? '🌨️' : '🌧️', short:m < 50 ? w + ' bald' : w + ' in 1–2 h', text:`${w} erwartet ab ca. ${new Date(r.datetime).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'})}${numOr(r.precipitation_probability) != null ? ` (${fmt(+r.precipitation_probability, 0)} %)` : ''}.`, lvl:'info'}); } }
-  if (n.t != null && n.t >= 30) out.push({em:'☀️', short:'Hitze', text:`Hitze: ${fmt(n.t, 1)} °C. Rollos auf der Sonnenseite schließen hält die Räume kühl.`, lvl:'warn', act:'close'});
+  if (!dwdOn && n.t != null && n.t >= 30) out.push({em:'☀️', short:'Hitze', text:`Hitze: ${fmt(n.t, 1)} °C. Rollos auf der Sonnenseite schließen hält die Räume kühl.`, lvl:'warn', act:'close'});
   return out;
 }
 function allRolloEntities(){
@@ -2106,12 +2202,14 @@ function wxPanelBody(){
   const hours = (wxHourly || []).filter(h => Date.parse(h.datetime) > Date.now() - 30 * 60e3).slice(0, 12);
   const days = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5), today = new Date().toDateString();
   return `<div class="wp-now"><span class="em" aria-hidden="true">${em}</span><div><b>${fmtT(n.t)}</b><small>${esc(txt)}${n.feels != null ? ` · gefühlt ${r0(n.feels)} °C` : ''} · ${esc(n.src)}</small></div></div>
-    ${hints.map(h => `<div class="wp-hint ${h.lvl}"><span class="em" aria-hidden="true">${h.em}</span><span>${esc(h.text)}</span>${h.act && allRolloEntities().length ? `<button class="btn" data-act="wx-rollos" data-dir="${h.act}">${h.act === 'open' ? '▲ Rollos hoch' : '▼ Rollos runter'}</button>` : ''}</div>`).join('')}
+    ${hints.map(h => `<div class="wp-hint ${h.lvl}"><span class="em" aria-hidden="true">${h.em}</span><span>${esc(h.text)}${h.desc ? `<details><summary>Details</summary><small>${esc(h.desc)}</small></details>` : ''}</span>${h.act && allRolloEntities().length ? `<button class="btn" data-act="wx-rollos" data-dir="${h.act}">${h.act === 'open' ? '▲ Rollos hoch' : '▼ Rollos runter'}</button>` : ''}</div>`).join('')}
     <div class="wp-facts">${fact(n.humSrc === 'sensor' ? 'Feuchte · Fühler' : 'Feuchte · Wetterdienst', n.hum != null ? fmt(n.hum, 0) + ' %' : '–', true)}${fact('Wind', n.wind != null ? `${fmt(n.wind, 0)} ${esc(n.wUnit)}${n.dir ? ' ' + n.dir : ''}` : '')}${fact('Böen', n.gust != null ? `${fmt(n.gust, 0)} ${esc(n.wUnit)}` : '')}${fact('Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${esc(n.pUnit)}` : '')}${fact('Sonnenaufgang', hm(sun.next_rising))}${fact('Sonnenuntergang', hm(sun.next_setting))}</div>
     ${hours.length ? `<span class="lbl">Die nächsten Stunden</span><div class="wp-hours">${hours.map(h => { const d = new Date(h.datetime), pp = numOr(h.precipitation_probability);
       return `<div><span class="h">${d.getHours()} Uhr</span><span class="em" aria-hidden="true">${(WX[h.condition] || ['🌡️'])[0]}</span><b>${numOr(h.temperature) == null ? '–' : r0(+h.temperature) + '°'}</b><span class="pr">${pp ? '💧' + fmt(pp, 0) + '%' : ''}</span></div>`; }).join('')}</div>` : ''}
     ${days.length ? `<span class="lbl">Nächste Tage</span><div class="wp-days">${days.map(f => { const d = new Date(f.datetime), hi = numOr(f.temperature), lo = numOr(f.templow), pp = numOr(f.precipitation_probability);
-      return `<div><span class="d">${d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '')}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span><b>${hi == null ? '–' : r0(hi) + '°'}</b> <span class="lo">${lo == null ? '' : r0(lo) + '°'}</span>${pp ? `<br><span style="color:#2f7bd8;font-size:10px">💧${fmt(pp, 0)}%</span>` : ''}</div>`; }).join('')}</div>` : ''}`;
+      return `<div><span class="d">${d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '')}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span><b>${hi == null ? '–' : r0(hi) + '°'}</b> <span class="lo">${lo == null ? '' : r0(lo) + '°'}</span>${pp ? `<br><span style="color:#2f7bd8;font-size:10px">💧${fmt(pp, 0)}%</span>` : ''}</div>`; }).join('')}</div>` : ''}
+    ${(() => { const ds = dwdSensors(); if (!ds.length) return '<p class="note">Amtliche Unwetterwarnungen: Integration „DWD Weather Warnings“ ist nicht eingerichtet – bis dahin schätzt der Raumplaner Glätte und Sturm selbst.</p>';
+      return `<p class="note">Amtliche Warnungen: Deutscher Wetterdienst${ds[0].attributes.region_name ? ' · ' + esc(ds[0].attributes.region_name) : ''}${dwdWarnings().length ? '' : ' · zurzeit keine Warnung'}</p>`; })()}`;
 }
 function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2>${HASS ? '<button class="ix" data-act="wp-src" aria-label="Fühler auswählen" title="Fühler auswählen" style="margin-left:auto;margin-right:6px">⚙</button>' : ''}<button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>${HASS ? `<details class="wp-src"><summary>Fühler auswählen</summary>${wxSourceSelects('wp')}</details>` : ''}`; }
 setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wxpanel' && $('#wpBody')){ const h = wxPanelBody(); if ($('#wpBody').innerHTML !== h) $('#wpBody').innerHTML = h; } }, 3000);
@@ -3173,8 +3271,23 @@ function kesselBody(it){
     <div class="ks-grid">${v('aktueller_lagerinhalt', 'Lagerinhalt')}${v('kessel_nachlegebedarf', 'Nachlegebedarf')}${v('kessel_nachlegen_anzeige', 'Nachlegen')}${v(/verbrauch.*(letzte|fu|fü)/, 'Verbrauch seit Füllung')}</div>
     ${sel('hk1_betriebsart', 'Heizkreis 1 Betriebsart')}${sel('hk2_betriebsart', 'Heizkreis 2 Betriebsart')}
     ${upd ? `<div class="row"><button class="btn" data-act="ks-refresh" data-ent="${esc(upd.entity_id)}">⟳ Alle Kesselwerte aktualisieren</button></div>` : ''}
-    <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>`;
+    <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>
+    ${kesselAllHtml(it)}`;
 }
+function kesselAllEnts(it){
+  const p = kesselPrefix(it); if (!p || !HASS) return [];
+  const pre = p.replace(/_$/, ''), dev = HASS.entities?.[`sensor.${p}kesseltemperatur_ist`]?.device_id;
+  return Object.values(HASS.states).filter(st => { const [, obj] = st.entity_id.split('.'); return obj.startsWith(pre) || (dev && HASS.entities?.[st.entity_id]?.device_id === dev); })
+    .sort((a, b) => a.entity_id.localeCompare(b.entity_id));
+}
+function kesselAllHtml(it){
+  const all = kesselAllEnts(it); if (!all.length) return '';
+  const p = kesselPrefix(it);
+  return `<details class="field" id="ksAll"${ksAllOpen ? ' open' : ''}><summary class="lbl" style="cursor:pointer">🔎 Alle Kesselwerte (${all.length})</summary>
+    <ul class="en-list">${all.map(st => `<li><span style="min-width:0;overflow-wrap:anywhere">${esc(st.entity_id.split('.')[1].replace(p, '').replace(/_/g, ' '))}<small class="note" style="display:block">${esc(st.entity_id)}</small></span><span>${esc(fmtState(st))}</span></li>`).join('')}</ul>
+    <div class="row"><button class="btn" data-act="ks-copy">📋 Liste kopieren</button></div></details>`;
+}
+var ksAllOpen = false;
 function kesselPanelHtml(it){
   if (!it) return '';
   return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
@@ -3378,6 +3491,13 @@ function checkHealth(){
       probs.unshift({title:`🚨 ${st?.attributes.friendly_name || it.entity}: ${melderInfo(it).text}`, detail:`Melder · ${it.entity} · ${sinceText(st?.last_changed)}`});
     }
   }
+  if (hass){
+    const ign = new Set(state.healthIgnore || []);
+    for (const b of batteryList()) if (b.low && !ign.has(b.id)){
+      const empty = b.pct != null && b.pct < BAT_EMPTY;
+      probs.push({id:b.id, warn:!empty, title:`🔋 ${b.name}: ${b.pct != null ? `Batterie ${fmt(b.pct, 0)} %` : 'Batterie schwach'}`, detail:empty ? 'Batterie fast leer – bald wechseln, sonst fällt das Gerät aus' : 'Batterie demnächst wechseln'});
+    }
+  }
   if (/Fehler|nicht erreichbar/.test(syncStatus)) probs.push({warn:true, title:'Speichern in Home Assistant', detail:syncStatus});
   health = {ok:!probs.some(p => !p.warn), problems:probs, total, checked:new Date()};
   try { logHealth(probs); } catch(e){}
@@ -3388,6 +3508,32 @@ function checkHealth(){
   l.setAttribute('aria-label', !health.ok ? `${n} ${n === 1 ? 'Problem' : 'Probleme'}. Antippen für Details` : w ? `Verbunden, ${w} ${w === 1 ? 'Hinweis' : 'Hinweise'}. Antippen für Details` : `Alles verbunden (${total} Sensoren)`);
   l.title = l.getAttribute('aria-label');
   if (sel?.kind === 'health' && $('#hlBody')){ const h = healthBody(); if ($('#hlBody').innerHTML !== h) $('#hlBody').innerHTML = h; }
+}
+const BAT_LOW = 20, BAT_EMPTY = 5;
+// Alle Batterien in HA (ohne Handys/Tablet-Apps, die ohnehin geladen werden)
+function batteryList(){
+  if (!HASS) return [];
+  const out = [], seenDev = new Set();
+  for (const st of Object.values(HASS.states)){
+    const id = st.entity_id, a = st.attributes, e = HASS.entities?.[id];
+    if (a.device_class !== 'battery' || ['mobile_app', 'fully_kiosk'].includes(e?.platform)) continue;
+    let pct = null, low = false;
+    if (id.startsWith('sensor.') && a.unit_of_measurement === '%'){ pct = numOr(st.state); if (pct == null) continue; low = pct < BAT_LOW; }
+    else if (id.startsWith('binary_sensor.')){ if (st.state !== 'on' && st.state !== 'off') continue; low = st.state === 'on'; }
+    else continue;
+    const dev = e?.device_id && HASS.devices?.[e.device_id];
+    if (dev && seenDev.has(dev.id + (pct == null ? 'b' : 'p'))) continue; if (dev) seenDev.add(dev.id + (pct == null ? 'b' : 'p'));
+    out.push({id, name:dev?.name_by_user || dev?.name || (a.friendly_name || id).replace(/\s*(batterie|battery)(stand| level)?\s*$/i, ''), pct, low});
+  }
+  return out.sort((x, y) => (x.pct ?? (x.low ? -1 : 101)) - (y.pct ?? (y.low ? -1 : 101)) || x.name.localeCompare(y.name, 'de'));
+}
+function batteryHtml(){
+  const list = batteryList(); if (!list.length) return '';
+  const low = list.filter(b => b.low).length;
+  return `<details class="field" id="hlBat"${low ? ' open' : ''}><summary class="lbl" style="cursor:pointer">🔋 Batterien (${list.length}${low ? ` · ${low} schwach` : ''})</summary>
+    <ul class="bat-list">${list.map(b => `<li class="${b.low ? (b.pct != null && b.pct < BAT_EMPTY ? 'empty' : 'low') : ''}"><span class="n">${esc(b.name)}</span>
+      ${b.pct != null ? `<span class="bar"><i style="width:${Math.max(3, Math.min(100, b.pct))}%"></i></span><b>${fmt(b.pct, 0)} %</b>` : `<b>${b.low ? 'schwach' : 'OK'}</b>`}</li>`).join('')}</ul>
+    <p class="note">Unter ${BAT_LOW} % erscheint ein Hinweis bei der Statuslampe. Handys und das Tablet sind ausgenommen.</p></details>`;
 }
 function healthBody(){
   const h = health, errs = h.problems.filter(p => !p.warn), warns = h.problems.filter(p => p.warn);
@@ -3421,10 +3567,11 @@ function healthHtml(){
   return `<div class="ih"><h2>Verbindungsstatus</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
     <div id="hlBody">${healthBody()}</div>
     <div class="row"><button class="btn" data-act="hl-recheck">Jetzt prüfen</button><button class="btn" data-act="lg-open">📜 Protokoll</button></div>
+    ${batteryHtml()}
     ${healthManageHtml()}`;
 }
 function healthRefresh(msg){ checkHealth(); const d = $('#hlManage'); if (d) healthManageOpen = d.open; select({kind:'health'}); if (msg) toast(msg); }
-insp.addEventListener('toggle', e => { if (e.target.id === 'hlManage') healthManageOpen = e.target.open; }, true);
+insp.addEventListener('toggle', e => { if (e.target.id === 'hlManage') healthManageOpen = e.target.open; if (e.target.id === 'ksAll') ksAllOpen = e.target.open; }, true);
 insp.addEventListener('change', e => {
   if (sel?.kind !== 'health') return;
   const t = e.target;
@@ -3436,6 +3583,8 @@ insp.addEventListener('change', e => {
   if (t.id === 'hlAdd' && t.value){ state.healthExtra = [...new Set([...(state.healthExtra || []), t.value])]; save(); healthRefresh('Sensor wird jetzt überwacht.'); }
 });
 insp.addEventListener('change', e => { if (e.target.id === 'lgBook'){ logbookOn = e.target.checked; try { localStorage.setItem(LOG_KEY + '-book', logbookOn ? '1' : '0'); } catch(err){} toast(logbookOn ? 'Bedienung wird ins HA-Logbuch geschrieben.' : 'Kein HA-Logbuch mehr.'); } });
+$('#btnHeat').onclick = () => setHeatMap(!heatOn);
+$('#btnHeat').classList.toggle('on', heatOn); $('#btnHeat').setAttribute('aria-pressed', heatOn);
 $('#lamp').onclick = () => { checkHealth(); select(sel?.kind === 'health' ? null : {kind:'health'}); };
 setInterval(checkHealth, 5000);
 setTimeout(checkHealth, 2500);
@@ -4340,7 +4489,7 @@ function frame(t){
   if (ctl().update()) dirty = true;               // Nachlaufen beim Drehen/Zoomen
   if (fxPts && !reduceMotion && t - lastFx > 66){ moveWeatherFx(Math.min(0.2, (t - lastFx) / 1000)); lastFx = t; dirty = true; }
   if (envMode === 'night' && clouds.length && !reduceMotion && t - lastCloud > 150){ moveClouds(Math.min(0.5, (t - lastCloud) / 1000)); lastCloud = t; dirty = true; }
-  if (dirty || t - lastUi > 500){ updateRollos(); lastUi = t; }
+  if (dirty || t - lastUi > 500){ updateRollos(); updateHeatMap(false); lastUi = t; }
   if (dirty || t - lastFull > 1000){
     dirty = false; lastFull = t;
     renderer.render(scene, cam());
