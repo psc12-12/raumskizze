@@ -18,6 +18,13 @@ Wandelt alle gängigen **Video- und Musikdateien in MP3** um und kann **Webseite
 - Liste mit Typ, Größe und Linktext; Audio ist vorausgewählt; Häkchen per Klick in die ✓-Spalte, Leertaste oder „Alle/Keine auswählen“
 - **Auswahl laden & in MP3 umwandeln** – optional die Originaldateien behalten (Unterordner `Originale`)
 
+**Reiter „Mitschneiden“**
+- Nimmt auf, was gerade über Lautsprecher/Kopfhörer läuft („Systemklang“), oder ein Mikrofon/Line-In – und speichert direkt als MP3
+- Startet auf Wunsch erst, wenn Ton kommt, und beginnt bei einer Pause (einstellbar, z. B. 2 s) automatisch einen neuen Titel – so wird aus einer Playlist eine Datei pro Lied
+- Pegelanzeige, Laufzeit, Knopf „Neuer Titel“ zum Trennen von Hand
+- Titel unter 20 Sekunden werden nicht getrennt (z. B. bei leisen Stellen im Lied); bei Bedarf die Stille-Grenze (dB) anpassen
+- Tipp: Andere Programme mit Hinweistönen (Chat, E-Mail) während der Aufnahme stummschalten – sie würden sonst mit aufgenommen.
+
 Fortschrittsanzeige pro Datei und gesamt, Protokoll und Abbrechen-Knopf.
 
 > Gefunden werden nur Dateien, die die Seite direkt verlinkt oder einbettet. Streaming-Dienste (YouTube, Spotify …) werden bewusst nicht unterstützt. Bitte nur Inhalte herunterladen, für die du die Rechte hast.
@@ -39,7 +46,8 @@ Fortschrittsanzeige pro Datei und gesamt, Protokoll und Abbrechen-Knopf.
    - Windows: `winget install ffmpeg` · macOS: `brew install ffmpeg` · Linux: `sudo apt install ffmpeg`
    - oder `ffmpeg.exe` einfach in diesen Ordner legen
    - oder `pip install imageio-ffmpeg` (bringt ffmpeg mit)
-3. Optional: `pip install tkinterdnd2` – dann kannst du Dateien per Drag & Drop in die Liste ziehen.
+3. Für „Mitschneiden“: `pip install soundcard numpy` (unter Linux nutzt es PulseAudio/PipeWire).
+4. Optional: `pip install tkinterdnd2` – dann kannst du Dateien per Drag & Drop in die Liste ziehen.
    Linux braucht ggf. noch `sudo apt install python3-tk`.
 
 ## Starten

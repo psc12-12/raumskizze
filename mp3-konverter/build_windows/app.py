@@ -31,6 +31,27 @@ def selftest(log_path: str) -> int:
             log.write(f"MP3: {dst} ({dst.stat().st_size} Bytes)\n")
             assert dst.stat().st_size > 10000
 
+            # Mitschneiden: Audio-Bibliothek muss in der EXE vollständig enthalten sein.
+            # Fehlende Audiogeräte (z. B. auf dem Build-Server) sind kein Fehler.
+            import threading
+
+            result = {}
+
+            def audio_check():
+                try:
+                    from mp3konverter.recorder import _soundcard, list_sources
+                    _soundcard()
+                    result["import"] = True
+                    result["sources"] = [s.label for s in list_sources()]
+                except Exception as e:  # noqa: BLE001
+                    result["error"] = repr(e)
+
+            t = threading.Thread(target=audio_check)
+            t.start()
+            t.join(30)
+            log.write(f"Audio: {result}\n")
+            assert result.get("import"), "Audio-Bibliothek (soundcard) fehlt in der EXE"
+
             from mp3konverter.gui import App, DND_FILES
             app = App()
             app.update()

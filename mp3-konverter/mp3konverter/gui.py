@@ -17,6 +17,7 @@ from .converter import (
     BITRATES, MEDIA_EXTS, Cancelled, ConversionError, collect_media_files,
     convert_to_mp3, find_ffmpeg, unique_path,
 )
+from .recorder import AudioSource, Recorder, list_sources
 from .scanner import MediaLink, download, fetch_size, scan_website
 
 CHECKED, UNCHECKED = "☑", "☐"
@@ -75,6 +76,19 @@ class App(_Base):
         self.web_links: dict[str, MediaLink] = {}  # Tree-ID -> Link
         self.web_checked: set[str] = set()
 
+        # Mitschneiden
+        self.recorder: Recorder | None = None
+        self.rec_sources: list[AudioSource] = []
+        self.rec_source = tk.StringVar()
+        self.rec_prefix = tk.StringVar(value="Mitschnitt")
+        self.rec_wait = tk.BooleanVar(value=True)
+        self.rec_split = tk.BooleanVar(value=True)
+        self.rec_split_secs = tk.DoubleVar(value=2.0)
+        self.rec_threshold = tk.IntVar(value=-50)
+        self.rec_state = tk.StringVar(value="Bereit.")
+        self.rec_level_text = tk.StringVar(value="")
+        self.rec_rows: dict[str, str] = {}  # Pfad -> Tree-ID
+
         self._set_icon()
         self._build_ui()
         self.after(100, self._poll_events)
@@ -123,6 +137,8 @@ class App(_Base):
         nb.pack(fill="both", expand=True, padx=10, pady=4)
         nb.add(self._build_local_tab(nb), text="  Dateien umwandeln  ")
         nb.add(self._build_web_tab(nb), text="  Webseite durchsuchen  ")
+        nb.add(self._build_rec_tab(nb), text="  Mitschneiden  ")
+        self.after(200, self._load_sources)
 
         # Fortschritt + Protokoll unten
         bottom = ttk.Frame(self, padding=(10, 0, 10, 10))
@@ -227,6 +243,182 @@ class App(_Base):
                   text="Hinweis: Es werden nur direkt verlinkte/eingebettete Dateien gefunden. "
                        "Bitte nur Inhalte herunterladen, zu deren Nutzung du berechtigt bist.").pack(anchor="w", pady=(6, 0))
         return tab
+
+    def _build_rec_tab(self, nb):
+        tab = ttk.Frame(nb, padding=8)
+        row = ttk.Frame(tab)
+        row.pack(fill="x")
+        ttk.Label(row, text="Aufnehmen von:").pack(side="left")
+        self.rec_combo = ttk.Combobox(row, textvariable=self.rec_source, state="readonly")
+        self.rec_combo.pack(side="left", fill="x", expand=True, padx=6)
+        self.rec_refresh_btn = ttk.Button(row, text="Aktualisieren", command=self._load_sources)
+        self.rec_refresh_btn.pack(side="left")
+
+        r1 = ttk.Frame(tab)
+        r1.pack(fill="x", pady=(8, 0))
+        ttk.Checkbutton(r1, text="Erst starten, wenn Ton kommt", variable=self.rec_wait).pack(side="left")
+        ttk.Checkbutton(r1, text="Bei Stille automatisch neuen Titel beginnen – ab",
+                        variable=self.rec_split).pack(side="left", padx=(24, 4))
+        ttk.Spinbox(r1, from_=0.5, to=10, increment=0.5, width=5, textvariable=self.rec_split_secs
+                    ).pack(side="left")
+        ttk.Label(r1, text="Sekunden Pause").pack(side="left", padx=4)
+        r2 = ttk.Frame(tab)
+        r2.pack(fill="x", pady=(6, 0))
+        ttk.Label(r2, text="Dateiname beginnt mit:").pack(side="left")
+        ttk.Entry(r2, textvariable=self.rec_prefix, width=24).pack(side="left", padx=4)
+        ttk.Label(r2, text="Als Stille gilt leiser als").pack(side="left", padx=(24, 4))
+        ttk.Spinbox(r2, from_=-80, to=-20, increment=5, width=5, textvariable=self.rec_threshold
+                    ).pack(side="left")
+        ttk.Label(r2, text="dB").pack(side="left", padx=4)
+
+        ctl = ttk.Frame(tab)
+        ctl.pack(fill="x", pady=10)
+        self.rec_btn = ttk.Button(ctl, text="●  Aufnahme starten", style="Accent.TButton",
+                                  command=self._toggle_recording)
+        self.rec_btn.pack(side="left", ipadx=10, ipady=4)
+        self.rec_split_btn = ttk.Button(ctl, text="Neuer Titel", command=self._rec_new_track, state="disabled")
+        self.rec_split_btn.pack(side="left", padx=8, ipady=4)
+        meter = ttk.Frame(ctl)
+        meter.pack(side="left", fill="x", expand=True, padx=(8, 0))
+        ttk.Label(meter, textvariable=self.rec_state, font=("TkDefaultFont", 10, "bold")).pack(anchor="w")
+        lv = ttk.Frame(meter)
+        lv.pack(fill="x")
+        self.rec_meter = ttk.Progressbar(lv, maximum=60)
+        self.rec_meter.pack(side="left", fill="x", expand=True)
+        ttk.Label(lv, textvariable=self.rec_level_text, width=9).pack(side="left", padx=(6, 0))
+
+        frame, self.rec_tree = self._make_tree(
+            tab, [("name", "Aufgenommene Datei"), ("length", "Länge"), ("state", "Status")], [520, 90, 150])
+        frame.pack(fill="both", expand=True)
+        self.rec_tree.bind("<Double-1>", lambda e: self._open_out_dir())
+
+        ttk.Label(tab, foreground="gray", wraplength=900, justify="left",
+                  text="„Systemklang“ nimmt alles auf, was gerade über Lautsprecher/Kopfhörer läuft – "
+                       "auch Hinweistöne anderer Programme. Gespeichert wird als MP3 im Zielordner "
+                       "(Qualität siehe oben). Titel unter 20 Sekunden werden nicht getrennt. "
+                       "Bitte nur für private Zwecke und Inhalte aufnehmen, die du aufnehmen darfst."
+                  ).pack(anchor="w", pady=(6, 0))
+        return tab
+
+    # ----------------------------------------------------------- Mitschneiden
+    def _load_sources(self):
+        self.rec_refresh_btn.configure(state="disabled")
+        self.rec_state.set("Suche Audiogeräte …")
+
+        def work():
+            try:
+                self._emit("rec_sources", list_sources(), None)
+            except Exception as e:
+                self._emit("rec_sources", [], str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_sources(self, sources, error):
+        self.rec_refresh_btn.configure(state="normal")
+        self.rec_sources = sources
+        labels = [s.label for s in sources]
+        self.rec_combo["values"] = labels
+        if self.rec_source.get() not in labels:
+            self.rec_source.set(labels[0] if labels else "")
+        if error:
+            self.rec_state.set("Keine Audiogeräte verfügbar.")
+            self._log(f"Audiogeräte konnten nicht gelesen werden: {error}")
+        elif not sources:
+            self.rec_state.set("Keine Audiogeräte gefunden.")
+        elif not self.recorder:
+            self.rec_state.set("Bereit.")
+
+    def _toggle_recording(self):
+        if self.recorder and self.recorder.running:
+            self.rec_btn.configure(state="disabled")
+            self.rec_state.set("Beende Aufnahme …")
+            threading.Thread(target=self.recorder.stop, daemon=True).start()
+            return
+        src = next((s for s in self.rec_sources if s.label == self.rec_source.get()), None)
+        if not src:
+            messagebox.showinfo("Keine Quelle", "Bitte eine Aufnahmequelle wählen (ggf. „Aktualisieren“).")
+            return
+        if not find_ffmpeg():
+            messagebox.showerror("ffmpeg fehlt", "Ohne ffmpeg kann nicht als MP3 gespeichert werden.")
+            return
+        try:
+            split = float(self.rec_split_secs.get()) if self.rec_split.get() else None
+            threshold = float(self.rec_threshold.get())
+        except (tk.TclError, ValueError):
+            messagebox.showerror("Ungültige Eingabe", "Bitte gültige Zahlen für Pause und Stille-Grenze eingeben.")
+            return
+        self.recorder = Recorder(
+            src.id, self.out_dir.get(), self.bitrate.get(),
+            name_prefix=self.rec_prefix.get(),
+            wait_for_sound=self.rec_wait.get(),
+            split_silence=split,
+            silence_db=threshold,
+            on_level=lambda db: self._emit("rec_level", db),
+            on_status=lambda st, secs: self._emit("rec_status", st, secs),
+            on_track_started=lambda p: self._emit("rec_track", str(p), None),
+            on_track_finished=lambda p, secs: self._emit("rec_track", str(p), secs),
+            on_error=lambda m: self._emit("log", "✖ " + m),
+            on_stopped=lambda: self._emit("rec_stopped"),
+        )
+        try:
+            self.recorder.start()
+        except Exception as e:
+            self.recorder = None
+            messagebox.showerror("Aufnahme nicht möglich", str(e))
+            return
+        self.rec_btn.configure(text="■  Aufnahme stoppen")
+        self.rec_split_btn.configure(state="normal")
+        self.rec_combo.configure(state="disabled")
+        self._log(f"Aufnahme gestartet: {src.label}")
+
+    def _rec_new_track(self):
+        if self.recorder and self.recorder.running:
+            self.recorder.new_track()
+
+    @staticmethod
+    def _fmt_secs(secs: float) -> str:
+        secs = int(secs)
+        return f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}" if secs >= 3600 else f"{secs // 60}:{secs % 60:02d}"
+
+    def _on_rec_event(self, kind, data):
+        if kind == "rec_level":
+            db = data[0]
+            self.rec_meter["value"] = max(0.0, db + 60)
+            self.rec_level_text.set("—" if db <= -99 else f"{db:.0f} dB")
+        elif kind == "rec_status":
+            state, secs = data
+            if state == "wartet":
+                self.rec_state.set("⏸  Wartet auf Ton …")
+            else:
+                self.rec_state.set(f"●  Aufnahme läuft – {self._fmt_secs(secs)}")
+        elif kind == "rec_track":
+            path, secs = data
+            iid = self.rec_rows.get(path)
+            if iid is None:
+                iid = self.rec_tree.insert("", "end", values=(Path(path).name, "", "Nimmt auf …"))
+                self.rec_rows[path] = iid
+            if secs is not None:
+                self.rec_tree.set(iid, "length", self._fmt_secs(secs))
+                self.rec_tree.set(iid, "state", "Gespeichert ✔")
+                self._log(f"✔ Mitschnitt gespeichert: {path}")
+            self.rec_tree.see(iid)
+        elif kind == "rec_stopped":
+            for path, iid in list(self.rec_rows.items()):
+                if self.rec_tree.set(iid, "state") == "Nimmt auf …":
+                    if Path(path).exists():
+                        self.rec_tree.set(iid, "state", "Gespeichert ✔")
+                    else:
+                        self.rec_tree.delete(iid)
+                        del self.rec_rows[path]
+            n = len(self.recorder.tracks) if self.recorder else 0
+            self.recorder = None
+            self.rec_btn.configure(text="●  Aufnahme starten", state="normal")
+            self.rec_split_btn.configure(state="disabled")
+            self.rec_combo.configure(state="readonly")
+            self.rec_meter["value"] = 0
+            self.rec_level_text.set("")
+            self.rec_state.set(f"Aufnahme beendet – {n} Datei(en) gespeichert.")
+            self._log(f"Aufnahme beendet – {n} Datei(en) im Zielordner.")
 
     def _enable_drop(self, widget):
         """Drag & Drop, falls tkinterdnd2 installiert ist (optional)."""
@@ -522,6 +714,11 @@ class App(_Base):
                     for iid, link in self.web_links.items():
                         if link is data[0]:
                             self.web_tree.set(iid, "size", _human_size(link.size))
+                elif kind.startswith("rec_"):
+                    if kind == "rec_sources":
+                        self._show_sources(*data)
+                    else:
+                        self._on_rec_event(kind, data)
                 elif kind == "done":
                     self._set_running(False)
                     self.status.set(data[0])
@@ -538,6 +735,10 @@ class App(_Base):
         self.log_text.configure(state="disabled")
 
     def _on_close(self):
+        if self.recorder and self.recorder.running:
+            if not messagebox.askyesno("Beenden?", "Die Aufnahme läuft noch. Aufnahme speichern und beenden?"):
+                return
+            self.recorder.stop()  # schließt die MP3-Datei sauber ab
         if self.worker and self.worker.is_alive():
             if not messagebox.askyesno("Beenden?", "Es läuft noch ein Vorgang. Trotzdem beenden?"):
                 return

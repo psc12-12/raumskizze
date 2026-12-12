@@ -1,4 +1,6 @@
-# Keine Pflicht-Abhängigkeiten – nur Python 3.9+ und ffmpeg.
+# Python 3.9+ und ffmpeg. Für den Reiter „Mitschneiden“:
+soundcard
+numpy
 # Optional:
 imageio-ffmpeg   # bringt ffmpeg mit, falls es nicht installiert ist
 tkinterdnd2      # Dateien per Drag & Drop in die Liste ziehen

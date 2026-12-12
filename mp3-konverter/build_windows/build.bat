@@ -5,7 +5,7 @@ setlocal
 cd /d "%~dp0\.."
 where py >nul 2>nul && (set "PY=py -3") || (set "PY=python")
 
-%PY% -m pip install --upgrade pyinstaller imageio-ffmpeg tkinterdnd2 || goto :error
+%PY% -m pip install --upgrade pyinstaller imageio-ffmpeg tkinterdnd2 soundcard numpy || goto :error
 %PY% -c "import imageio_ffmpeg, shutil; shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), r'build_windows\ffmpeg.exe')" || goto :error
 
 %PY% -m PyInstaller --noconfirm --clean --onefile --windowed ^
