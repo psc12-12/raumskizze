@@ -1,0 +1,56 @@
+# MP3-Konverter
+
+Wandelt alle gängigen **Video- und Musikdateien in MP3** um und kann **Webseiten nach Musik- und Videodateien durchsuchen** – die Funde werden als Liste angezeigt, du hakst an, was du willst, und das Programm lädt die Dateien herunter und speichert sie als MP3.
+
+## Funktionen
+
+**Reiter „Dateien umwandeln“**
+- Dateien oder ganze Ordner (mit Unterordnern) hinzufügen
+- Video: MP4, MKV, AVI, MOV, WMV, FLV, WEBM, M4V, MPG/MPEG, 3GP, TS/MTS/M2TS, VOB, OGV, …
+- Audio: WAV, FLAC, AAC, M4A, OGG, OPUS, WMA, AIFF, APE, AMR, AC3, WV, … (auch MP3 → MP3 mit anderer Bitrate)
+- Qualität wählbar (96–320 kbit/s), Titel/Interpret usw. werden übernommen
+- Speichern in einem Zielordner oder neben der Quelldatei; vorhandene Dateien werden nie überschrieben (`lied (1).mp3`)
+
+**Reiter „Webseite durchsuchen“**
+- Webadresse eingeben → **Durchsuchen**
+- Findet Links auf Mediendateien, `<audio>`/`<video>`/`<source>`, eingebettete Player-Daten (`og:audio`), und Dateiadressen in Skripten/Playlisten
+- Suchtiefe 0–3: auch verlinkte Unterseiten durchsuchen (wahlweise nur gleiche Domain)
+- Liste mit Typ, Größe und Linktext; Audio ist vorausgewählt; Häkchen per Klick in die ✓-Spalte, Leertaste oder „Alle/Keine auswählen“
+- **Auswahl laden & in MP3 umwandeln** – optional die Originaldateien behalten (Unterordner `Originale`)
+
+Fortschrittsanzeige pro Datei und gesamt, Protokoll und Abbrechen-Knopf.
+
+> Gefunden werden nur Dateien, die die Seite direkt verlinkt oder einbettet. Streaming-Dienste (YouTube, Spotify …) werden bewusst nicht unterstützt. Bitte nur Inhalte herunterladen, für die du die Rechte hast.
+
+## Installation
+
+1. **Python 3.9 oder neuer** installieren – https://www.python.org/downloads/
+   (Windows: beim Installieren „Add Python to PATH“ anhaken.)
+2. **ffmpeg** bereitstellen – eine der Möglichkeiten:
+   - Windows: `winget install ffmpeg` · macOS: `brew install ffmpeg` · Linux: `sudo apt install ffmpeg`
+   - oder `ffmpeg.exe` einfach in diesen Ordner legen
+   - oder `pip install imageio-ffmpeg` (bringt ffmpeg mit)
+3. Optional: `pip install tkinterdnd2` – dann kannst du Dateien per Drag & Drop in die Liste ziehen.
+   Linux braucht ggf. noch `sudo apt install python3-tk`.
+
+## Starten
+
+- **Windows:** Doppelklick auf `MP3-Konverter starten.bat`
+- **Alle Systeme:** `python start.py` (oder `python -m mp3konverter`)
+
+### Kommandozeile
+
+```bash
+# Dateien/Ordner umwandeln
+python -m mp3konverter --cli video.mp4 musik/ -o mp3s -b 256k
+
+# Webseite durchsuchen und Auswahl per Nummer treffen
+python -m mp3konverter --cli --url https://example.com/musik -o mp3s
+```
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest tests
+```

@@ -1,0 +1,544 @@
+"""Grafische Oberfläche (tkinter) des MP3-Konverters."""
+
+from __future__ import annotations
+
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from .converter import (
+    BITRATES, MEDIA_EXTS, Cancelled, ConversionError, collect_media_files,
+    convert_to_mp3, find_ffmpeg, unique_path,
+)
+from .scanner import MediaLink, download, fetch_size, scan_website
+
+CHECKED, UNCHECKED = "☑", "☐"
+
+try:  # optional: Drag & Drop von Dateien (pip install tkinterdnd2)
+    from tkinterdnd2 import DND_FILES, TkinterDnD  # type: ignore
+    _Base = TkinterDnD.Tk
+except Exception:
+    DND_FILES = None
+    _Base = tk.Tk
+
+
+def _human_size(n) -> str:
+    if not n:
+        return "?"
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return "?"
+
+
+def _open_folder(path: Path):
+    try:
+        if os.name == "nt":
+            os.startfile(path)  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(path)])
+        else:
+            subprocess.Popen(["xdg-open", str(path)])
+    except Exception as e:
+        messagebox.showerror("Fehler", f"Ordner konnte nicht geöffnet werden:\n{e}")
+
+
+class App(_Base):
+    def __init__(self):
+        super().__init__()
+        self.title("MP3-Konverter")
+        self.geometry("1100x800")
+        self.minsize(760, 520)
+
+        self.events: queue.Queue = queue.Queue()
+        self.cancel_event = threading.Event()
+        self.worker: threading.Thread | None = None
+
+        self.out_dir = tk.StringVar(value=str(Path.home() / "Music" / "MP3-Konverter"))
+        self.bitrate = tk.StringVar(value="192k")
+        self.same_folder = tk.BooleanVar(value=False)
+        self.keep_downloads = tk.BooleanVar(value=False)
+        self.url = tk.StringVar()
+        self.depth = tk.IntVar(value=0)
+        self.same_domain = tk.BooleanVar(value=True)
+        self.only_audio = tk.BooleanVar(value=False)
+
+        self.local_files: dict[str, Path] = {}     # Tree-ID -> Pfad
+        self.web_links: dict[str, MediaLink] = {}  # Tree-ID -> Link
+        self.web_checked: set[str] = set()
+
+        self._build_ui()
+        self.after(100, self._poll_events)
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        if not find_ffmpeg():
+            self.after(300, lambda: messagebox.showwarning(
+                "ffmpeg fehlt",
+                "ffmpeg wurde nicht gefunden.\n\nOhne ffmpeg ist keine Umwandlung möglich. "
+                "Installiere ffmpeg (siehe README) oder führe\n\n  pip install imageio-ffmpeg\n\naus."))
+
+    # ------------------------------------------------------------------ UI
+    def _build_ui(self):
+        style = ttk.Style(self)
+        if "clam" in style.theme_names() and os.name != "nt":
+            style.theme_use("clam")
+        style.configure("Treeview", rowheight=24)
+        style.configure("Accent.TButton", font=("TkDefaultFont", 10, "bold"))
+
+        # Einstellungen oben
+        settings = ttk.LabelFrame(self, text="Einstellungen", padding=8)
+        settings.pack(fill="x", padx=10, pady=(10, 4))
+        ttk.Label(settings, text="Zielordner:").grid(row=0, column=0, sticky="w")
+        self.out_entry = ttk.Entry(settings, textvariable=self.out_dir)
+        self.out_entry.grid(row=0, column=1, sticky="ew", padx=6)
+        ttk.Button(settings, text="Wählen …", command=self._choose_out_dir).grid(row=0, column=2)
+        ttk.Button(settings, text="Öffnen", command=self._open_out_dir).grid(row=0, column=3, padx=(6, 0))
+        ttk.Label(settings, text="Qualität:").grid(row=0, column=4, padx=(16, 4))
+        ttk.Combobox(settings, textvariable=self.bitrate, values=BITRATES, width=7,
+                     state="readonly").grid(row=0, column=5)
+        ttk.Checkbutton(settings, text="Lokale Dateien im Ordner der Quelldatei speichern",
+                        variable=self.same_folder).grid(
+            row=1, column=1, columnspan=3, sticky="w", pady=(6, 0))
+        settings.columnconfigure(1, weight=1)
+
+        nb = ttk.Notebook(self)
+        nb.pack(fill="both", expand=True, padx=10, pady=4)
+        nb.add(self._build_local_tab(nb), text="  Dateien umwandeln  ")
+        nb.add(self._build_web_tab(nb), text="  Webseite durchsuchen  ")
+
+        # Fortschritt + Protokoll unten
+        bottom = ttk.Frame(self, padding=(10, 0, 10, 10))
+        bottom.pack(fill="x")
+        self.status = tk.StringVar(value="Bereit.")
+        ttk.Label(bottom, textvariable=self.status).pack(fill="x")
+        bars = ttk.Frame(bottom)
+        bars.pack(fill="x", pady=4)
+        self.file_bar = ttk.Progressbar(bars, maximum=1.0)
+        self.file_bar.pack(fill="x")
+        self.total_bar = ttk.Progressbar(bars, maximum=1.0)
+        self.total_bar.pack(fill="x", pady=(4, 0))
+        logframe = ttk.Frame(bottom)
+        logframe.pack(fill="x")
+        self.log_text = tk.Text(logframe, height=6, wrap="word", state="disabled")
+        sb = ttk.Scrollbar(logframe, command=self.log_text.yview)
+        self.log_text.configure(yscrollcommand=sb.set)
+        self.log_text.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.cancel_btn = ttk.Button(bottom, text="Abbrechen", command=self._cancel, state="disabled")
+        self.cancel_btn.pack(anchor="e", pady=(6, 0))
+
+    def _make_tree(self, parent, columns, widths):
+        frame = ttk.Frame(parent)
+        tree = ttk.Treeview(frame, columns=[c for c, _ in columns], show="headings", selectmode="extended")
+        for (cid, label), w in zip(columns, widths):
+            tree.heading(cid, text=label)
+            tree.column(cid, width=w, stretch=(w > 150), anchor="w")
+        ys = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=ys.set)
+        tree.pack(side="left", fill="both", expand=True)
+        ys.pack(side="right", fill="y")
+        return frame, tree
+
+    def _build_local_tab(self, nb):
+        tab = ttk.Frame(nb, padding=8)
+        bar = ttk.Frame(tab)
+        bar.pack(fill="x", pady=(0, 6))
+        ttk.Button(bar, text="Dateien hinzufügen …", command=self._add_files).pack(side="left")
+        ttk.Button(bar, text="Ordner hinzufügen …", command=self._add_folder).pack(side="left", padx=6)
+        ttk.Button(bar, text="Auswahl entfernen", command=self._remove_selected).pack(side="left")
+        ttk.Button(bar, text="Liste leeren", command=self._clear_local).pack(side="left", padx=6)
+        self.local_convert_btn = ttk.Button(bar, text="Alle in MP3 umwandeln", style="Accent.TButton",
+                                            command=self._convert_local)
+        self.local_convert_btn.pack(side="right")
+
+        frame, self.local_tree = self._make_tree(
+            tab, [("name", "Datei"), ("folder", "Ordner"), ("size", "Größe"), ("state", "Status")],
+            [260, 380, 80, 140])
+        frame.pack(fill="both", expand=True)
+        self.local_tree.bind("<Delete>", lambda e: self._remove_selected())
+        ttk.Label(tab, foreground="gray",
+                  text="Unterstützt u. a. MP4, MKV, AVI, MOV, WMV, FLV, WEBM, WAV, FLAC, AAC, M4A, OGG, OPUS, WMA, AIFF …"
+                  ).pack(anchor="w", pady=(6, 0))
+        self._enable_drop(self.local_tree)
+        return tab
+
+    def _build_web_tab(self, nb):
+        tab = ttk.Frame(nb, padding=8)
+        row = ttk.Frame(tab)
+        row.pack(fill="x")
+        ttk.Label(row, text="Webadresse:").pack(side="left")
+        entry = ttk.Entry(row, textvariable=self.url)
+        entry.pack(side="left", fill="x", expand=True, padx=6)
+        entry.bind("<Return>", lambda e: self._scan())
+        self.scan_btn = ttk.Button(row, text="Durchsuchen", style="Accent.TButton", command=self._scan)
+        self.scan_btn.pack(side="left")
+
+        opts = ttk.Frame(tab)
+        opts.pack(fill="x", pady=6)
+        ttk.Label(opts, text="Suchtiefe:").pack(side="left")
+        ttk.Spinbox(opts, from_=0, to=3, width=4, textvariable=self.depth, state="readonly").pack(side="left", padx=4)
+        ttk.Label(opts, text="(0 = nur diese Seite, 1 = auch verlinkte Unterseiten …)", foreground="gray"
+                  ).pack(side="left")
+        ttk.Checkbutton(opts, text="Nur gleiche Domain", variable=self.same_domain).pack(side="left", padx=12)
+        ttk.Checkbutton(opts, text="Nur Audio anzeigen", variable=self.only_audio,
+                        command=self._refilter_web).pack(side="left")
+
+        frame, self.web_tree = self._make_tree(
+            tab, [("check", "✓"), ("name", "Datei"), ("kind", "Typ"), ("size", "Größe"),
+                  ("title", "Titel / Linktext"), ("state", "Status")],
+            [36, 240, 60, 80, 260, 130])
+        self.web_tree.column("check", anchor="center", stretch=False)
+        frame.pack(fill="both", expand=True)
+        self.web_tree.bind("<Button-1>", self._on_web_click)
+        self.web_tree.bind("<space>", lambda e: self._toggle_selected())
+        self.web_tree.bind("<Double-1>", lambda e: "break")
+
+        bar = ttk.Frame(tab)
+        bar.pack(fill="x", pady=(6, 0))
+        ttk.Button(bar, text="Alle auswählen", command=lambda: self._check_all(True)).pack(side="left")
+        ttk.Button(bar, text="Keine auswählen", command=lambda: self._check_all(False)).pack(side="left", padx=6)
+        ttk.Button(bar, text="Markierte umschalten", command=self._toggle_selected).pack(side="left")
+        ttk.Button(bar, text="Link kopieren", command=self._copy_link).pack(side="left", padx=6)
+        ttk.Checkbutton(bar, text="Originaldateien behalten", variable=self.keep_downloads).pack(side="left", padx=6)
+        self.web_convert_btn = ttk.Button(bar, text="Auswahl laden & in MP3 umwandeln",
+                                          style="Accent.TButton", command=self._convert_web)
+        self.web_convert_btn.pack(side="right")
+        self.web_count = tk.StringVar(value="")
+        ttk.Label(bar, textvariable=self.web_count).pack(side="right", padx=10)
+        ttk.Label(tab, foreground="gray",
+                  text="Hinweis: Es werden nur direkt verlinkte/eingebettete Dateien gefunden. "
+                       "Bitte nur Inhalte herunterladen, zu deren Nutzung du berechtigt bist.").pack(anchor="w", pady=(6, 0))
+        return tab
+
+    def _enable_drop(self, widget):
+        """Drag & Drop, falls tkinterdnd2 installiert ist (optional)."""
+        if DND_FILES is None:
+            return
+        try:
+            widget.drop_target_register(DND_FILES)
+            widget.dnd_bind("<<Drop>>", lambda e: self._add_paths(self.tk.splitlist(e.data)))
+        except Exception:
+            pass
+
+    # ----------------------------------------------------------- Einstellungen
+    def _choose_out_dir(self):
+        d = filedialog.askdirectory(initialdir=self.out_dir.get() or str(Path.home()))
+        if d:
+            self.out_dir.set(d)
+
+    def _open_out_dir(self):
+        p = Path(self.out_dir.get())
+        p.mkdir(parents=True, exist_ok=True)
+        _open_folder(p)
+
+    # ----------------------------------------------------------- lokale Dateien
+    def _add_files(self):
+        pattern = " ".join("*" + e for e in sorted(MEDIA_EXTS))
+        files = filedialog.askopenfilenames(
+            title="Audio-/Videodateien wählen",
+            filetypes=[("Audio und Video", pattern), ("Alle Dateien", "*.*")])
+        self._add_paths(files)
+
+    def _add_folder(self):
+        d = filedialog.askdirectory(title="Ordner mit Audio-/Videodateien wählen")
+        if d:
+            self._add_paths([d])
+
+    def _add_paths(self, paths):
+        known = {p.resolve() for p in self.local_files.values()}
+        added = 0
+        for f in collect_media_files(paths):
+            if f.resolve() in known:
+                continue
+            try:
+                size = f.stat().st_size
+            except OSError:
+                size = 0
+            iid = self.local_tree.insert("", "end", values=(f.name, str(f.parent), _human_size(size), "Wartend"))
+            self.local_files[iid] = f
+            added += 1
+        self.status.set(f"{added} Datei(en) hinzugefügt – insgesamt {len(self.local_files)}.")
+
+    def _remove_selected(self):
+        for iid in self.local_tree.selection():
+            self.local_tree.delete(iid)
+            self.local_files.pop(iid, None)
+
+    def _clear_local(self):
+        self.local_tree.delete(*self.local_tree.get_children())
+        self.local_files.clear()
+
+    def _convert_local(self):
+        if self._busy():
+            return
+        items = [iid for iid in self.local_tree.get_children()
+                 if self.local_tree.set(iid, "state") != "Fertig ✔"]
+        if not items:
+            messagebox.showinfo("Nichts zu tun", "Bitte zuerst Dateien hinzufügen.")
+            return
+        jobs = [(iid, self.local_files[iid]) for iid in items]
+        out = None if self.same_folder.get() else Path(self.out_dir.get())
+        self._start(self._local_worker, jobs, out, self.bitrate.get())
+
+    def _local_worker(self, jobs, out, bitrate):
+        ffmpeg = find_ffmpeg()
+        ok = 0
+        for n, (iid, path) in enumerate(jobs):
+            self._emit("row", "local", iid, "Wandle um …")
+            self._emit("status", f"Wandle um ({n + 1}/{len(jobs)}): {path.name}")
+            try:
+                dst = convert_to_mp3(
+                    path, out, bitrate, ffmpeg=ffmpeg, cancel_event=self.cancel_event,
+                    progress=lambda p, n=n: self._emit("progress", p, (n + p) / len(jobs)))
+                ok += 1
+                self._emit("row", "local", iid, "Fertig ✔")
+                self._emit("log", f"✔ {path.name} → {dst}")
+            except Cancelled:
+                self._emit("row", "local", iid, "Abgebrochen")
+                raise
+            except ConversionError as e:
+                self._emit("row", "local", iid, "Fehler ✖")
+                self._emit("log", f"✖ {e}")
+        return f"{ok} von {len(jobs)} Datei(en) umgewandelt."
+
+    # ----------------------------------------------------------- Webseite
+    def _scan(self):
+        if self._busy():
+            return
+        url = self.url.get().strip()
+        if not url:
+            messagebox.showinfo("Webadresse fehlt", "Bitte eine Webadresse eingeben, z. B. https://example.com/musik")
+            return
+        self.web_tree.delete(*self.web_tree.get_children())
+        self.web_links.clear()
+        self.web_checked.clear()
+        self._update_count()
+        self._start(self._scan_worker, url, int(self.depth.get()), self.same_domain.get())
+
+    def _scan_worker(self, url, depth, same_domain):
+        self._emit("status", f"Durchsuche {url} …")
+        links = scan_website(
+            url, depth=depth, same_domain=same_domain,
+            log=lambda m: self._emit("log", m),
+            found=lambda link: self._emit("found", link),
+            cancel_event=self.cancel_event)
+        for i, link in enumerate(links):
+            if self.cancel_event.is_set():
+                break
+            self._emit("status", f"Ermittle Dateigrößen ({i + 1}/{len(links)}) …")
+            self._emit("progress", 0, (i + 1) / max(len(links), 1))
+            fetch_size(link)
+            self._emit("size", link)
+        if not links:
+            return "Keine Audio- oder Videodateien auf der Seite gefunden."
+        return f"{len(links)} Mediendatei(en) gefunden. Bitte auswählen und umwandeln."
+
+    def _add_web_row(self, link: MediaLink):
+        iid = self.web_tree.insert("", "end", values=(
+            UNCHECKED, link.name, link.kind, _human_size(link.size), link.title, ""))
+        self.web_links[iid] = link
+        if link.kind == "Audio":
+            self.web_checked.add(iid)
+            self.web_tree.set(iid, "check", CHECKED)
+        if self.only_audio.get() and link.kind != "Audio":
+            self.web_tree.detach(iid)
+        self._update_count()
+
+    def _refilter_web(self):
+        for iid, link in self.web_links.items():
+            show = not (self.only_audio.get() and link.kind != "Audio")
+            if show:
+                self.web_tree.reattach(iid, "", "end")
+            else:
+                self.web_tree.detach(iid)
+                self._set_checked(iid, False)
+        self._update_count()
+
+    def _visible_web(self):
+        return list(self.web_tree.get_children())
+
+    def _set_checked(self, iid, value: bool):
+        if value:
+            self.web_checked.add(iid)
+        else:
+            self.web_checked.discard(iid)
+        self.web_tree.set(iid, "check", CHECKED if value else UNCHECKED)
+
+    def _on_web_click(self, event):
+        if self.web_tree.identify_region(event.x, event.y) == "heading":
+            if self.web_tree.identify_column(event.x) == "#1":
+                visible = self._visible_web()
+                self._check_all(not all(i in self.web_checked for i in visible))
+            return
+        iid = self.web_tree.identify_row(event.y)
+        if iid and self.web_tree.identify_column(event.x) == "#1":
+            self._set_checked(iid, iid not in self.web_checked)
+            self._update_count()
+            return "break"
+
+    def _toggle_selected(self):
+        for iid in self.web_tree.selection():
+            self._set_checked(iid, iid not in self.web_checked)
+        self._update_count()
+        return "break"
+
+    def _check_all(self, value: bool):
+        for iid in self._visible_web():
+            self._set_checked(iid, value)
+        self._update_count()
+
+    def _copy_link(self):
+        sel = self.web_tree.selection()
+        if sel:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(self.web_links[i].url for i in sel))
+            self.status.set("Link(s) in die Zwischenablage kopiert.")
+
+    def _update_count(self):
+        total = len(self._visible_web())
+        chosen = len([i for i in self.web_checked if i in self.web_links])
+        self.web_count.set(f"{chosen} von {total} ausgewählt" if total else "")
+
+    def _convert_web(self):
+        if self._busy():
+            return
+        jobs = [(iid, self.web_links[iid]) for iid in self._visible_web() if iid in self.web_checked]
+        if not jobs:
+            messagebox.showinfo("Keine Auswahl", "Bitte mindestens eine Datei anhaken (Spalte ✓).")
+            return
+        self._start(self._web_worker, jobs, Path(self.out_dir.get()), self.bitrate.get(),
+                    self.keep_downloads.get())
+
+    def _web_worker(self, jobs, out, bitrate, keep):
+        ffmpeg = find_ffmpeg()
+        out.mkdir(parents=True, exist_ok=True)
+        ok = 0
+        with tempfile.TemporaryDirectory(prefix="mp3konverter_") as tmp:
+            dl_dir = out / "Originale" if keep else Path(tmp)
+            for n, (iid, link) in enumerate(jobs):
+                share = 1 / len(jobs)
+                self._emit("status", f"({n + 1}/{len(jobs)}) Lade herunter: {link.name}")
+                self._emit("row", "web", iid, "Lädt …")
+                try:
+                    local = download(link.url, dl_dir, cancel_event=self.cancel_event, referer=link.source_page,
+                                     progress=lambda p, n=n: self._emit("progress", p * 0.5, (n + p * 0.5) * share))
+                    if local.suffix.lower() == ".mp3" and not keep:
+                        dst = unique_path(out / local.name)
+                        shutil.move(str(local), dst)
+                    else:
+                        self._emit("row", "web", iid, "Wandle um …")
+                        self._emit("status", f"({n + 1}/{len(jobs)}) Wandle um: {local.name}")
+                        dst = convert_to_mp3(
+                            local, out, bitrate, ffmpeg=ffmpeg, cancel_event=self.cancel_event,
+                            progress=lambda p, n=n: self._emit("progress", 0.5 + p * 0.5, (n + 0.5 + p * 0.5) * share))
+                        if not keep:
+                            local.unlink(missing_ok=True)
+                    ok += 1
+                    self._emit("row", "web", iid, "Fertig ✔")
+                    self._emit("log", f"✔ {link.url} → {dst}")
+                except Cancelled:
+                    self._emit("row", "web", iid, "Abgebrochen")
+                    raise
+                except Exception as e:
+                    self._emit("row", "web", iid, "Fehler ✖")
+                    self._emit("log", f"✖ {link.name}: {e}")
+        return f"{ok} von {len(jobs)} Datei(en) heruntergeladen und als MP3 gespeichert in {out}"
+
+    # ----------------------------------------------------------- Hintergrundarbeit
+    def _busy(self) -> bool:
+        if self.worker and self.worker.is_alive():
+            messagebox.showinfo("Bitte warten", "Es läuft bereits ein Vorgang.")
+            return True
+        return False
+
+    def _start(self, func, *args):
+        self.cancel_event.clear()
+        self._set_running(True)
+        self.file_bar["value"] = 0
+        self.total_bar["value"] = 0
+
+        def run():
+            try:
+                result = func(*args)
+                self._emit("done", result or "Fertig.")
+            except Cancelled:
+                self._emit("done", "Abgebrochen.")
+            except Exception as e:
+                self._emit("log", f"Fehler: {e}")
+                self._emit("done", f"Fehler: {e}")
+
+        self.worker = threading.Thread(target=run, daemon=True)
+        self.worker.start()
+
+    def _set_running(self, running: bool):
+        state = "disabled" if running else "normal"
+        for b in (self.local_convert_btn, self.web_convert_btn, self.scan_btn):
+            b.configure(state=state)
+        self.cancel_btn.configure(state="normal" if running else "disabled")
+
+    def _cancel(self):
+        self.cancel_event.set()
+        self.status.set("Breche ab …")
+
+    def _emit(self, *event):
+        self.events.put(event)
+
+    def _poll_events(self):
+        try:
+            while True:
+                kind, *data = self.events.get_nowait()
+                if kind == "log":
+                    self._log(data[0])
+                elif kind == "status":
+                    self.status.set(data[0])
+                elif kind == "progress":
+                    self.file_bar["value"], self.total_bar["value"] = data
+                elif kind == "row":
+                    tree = self.local_tree if data[0] == "local" else self.web_tree
+                    if tree.exists(data[1]):
+                        tree.set(data[1], "state", data[2])
+                        tree.see(data[1])
+                elif kind == "found":
+                    self._add_web_row(data[0])
+                elif kind == "size":
+                    for iid, link in self.web_links.items():
+                        if link is data[0]:
+                            self.web_tree.set(iid, "size", _human_size(link.size))
+                elif kind == "done":
+                    self._set_running(False)
+                    self.status.set(data[0])
+                    self._log(data[0])
+                    self.file_bar["value"] = 0
+        except queue.Empty:
+            pass
+        self.after(100, self._poll_events)
+
+    def _log(self, msg: str):
+        self.log_text.configure(state="normal")
+        self.log_text.insert("end", msg + "\n")
+        self.log_text.see("end")
+        self.log_text.configure(state="disabled")
+
+    def _on_close(self):
+        if self.worker and self.worker.is_alive():
+            if not messagebox.askyesno("Beenden?", "Es läuft noch ein Vorgang. Trotzdem beenden?"):
+                return
+            self.cancel_event.set()
+        self.destroy()
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
