@@ -22,7 +22,16 @@ Fortschrittsanzeige pro Datei und gesamt, Protokoll und Abbrechen-Knopf.
 
 > Gefunden werden nur Dateien, die die Seite direkt verlinkt oder einbettet. Streaming-Dienste (YouTube, Spotify …) werden bewusst nicht unterstützt. Bitte nur Inhalte herunterladen, für die du die Rechte hast.
 
-## Installation
+## Windows: fertige EXE (empfohlen)
+
+**[MP3-Konverter.exe herunterladen](https://github.com/psc12-12/raumskizze/releases/download/mp3-konverter/MP3-Konverter.exe)** – speichern und doppelklicken. Keine Installation, kein Python, ffmpeg ist eingebaut.
+
+- Der erste Start dauert ein paar Sekunden (die EXE entpackt sich kurz).
+- Windows SmartScreen meldet evtl. „Der Computer wurde durch Windows geschützt“, weil die Datei nicht signiert ist → **Weitere Informationen → Trotzdem ausführen**.
+- Die EXE wird bei jeder Änderung am Programm automatisch von GitHub Actions auf Windows gebaut und getestet (`.github/workflows/mp3-konverter-windows.yml`).
+- Selbst bauen auf einem Windows-PC mit Python: Doppelklick auf `build_windows\build.bat` → Ergebnis in `dist\MP3-Konverter.exe`.
+
+## Installation (ohne EXE, alle Systeme)
 
 1. **Python 3.9 oder neuer** installieren – https://www.python.org/downloads/
    (Windows: beim Installieren „Add Python to PATH“ anhaken.)

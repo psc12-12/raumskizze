@@ -1,0 +1,63 @@
+name: MP3-Konverter Windows-EXE
+
+on:
+  push:
+    paths:
+      - "mp3-konverter/**"
+      - ".github/workflows/mp3-konverter-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mp3-konverter-windows
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: mp3-konverter
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tests
+        run: |
+          python -m pip install pytest imageio-ffmpeg
+          python -m pytest -q tests
+
+      - name: EXE bauen
+        shell: cmd
+        run: build_windows\build.bat
+
+      - name: Selbsttest der fertigen EXE
+        shell: pwsh
+        run: |
+          $log = Join-Path $PWD "selftest.log"
+          $p = Start-Process -FilePath "dist\MP3-Konverter.exe" -ArgumentList "--selftest", "`"$log`"" -Wait -PassThru
+          Get-Content $log
+          "Exit-Code: $($p.ExitCode)"
+          "Größe: {0:N1} MB" -f ((Get-Item dist\MP3-Konverter.exe).Length / 1MB)
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MP3-Konverter
+          path: mp3-konverter/dist/MP3-Konverter.exe
+
+      - name: Als Download (Release) veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete mp3-konverter --yes --cleanup-tag || true
+          gh release create mp3-konverter dist/MP3-Konverter.exe \
+            --target "$GITHUB_SHA" \
+            --title "MP3-Konverter für Windows" \
+            --notes "Doppelklick auf MP3-Konverter.exe – keine Installation nötig, ffmpeg ist eingebaut. Gebaut aus ${GITHUB_SHA::7} (${GITHUB_REF_NAME})."

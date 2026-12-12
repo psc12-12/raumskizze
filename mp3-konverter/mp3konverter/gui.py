@@ -75,6 +75,7 @@ class App(_Base):
         self.web_links: dict[str, MediaLink] = {}  # Tree-ID -> Link
         self.web_checked: set[str] = set()
 
+        self._set_icon()
         self._build_ui()
         self.after(100, self._poll_events)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -84,6 +85,15 @@ class App(_Base):
                 "ffmpeg fehlt",
                 "ffmpeg wurde nicht gefunden.\n\nOhne ffmpeg ist keine Umwandlung möglich. "
                 "Installiere ffmpeg (siehe README) oder führe\n\n  pip install imageio-ffmpeg\n\naus."))
+
+    def _set_icon(self):
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent / "build_windows"))
+        ico = base / "icon.ico"
+        if os.name == "nt" and ico.is_file():
+            try:
+                self.iconbitmap(default=str(ico))
+            except tk.TclError:
+                pass
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
