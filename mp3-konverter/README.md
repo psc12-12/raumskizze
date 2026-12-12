@@ -22,7 +22,8 @@ Wandelt alle gängigen **Video- und Musikdateien in MP3** um und kann **Webseite
 - Nimmt auf, was gerade über Lautsprecher/Kopfhörer läuft („Systemklang“), oder ein Mikrofon/Line-In – und speichert direkt als MP3
 - Startet auf Wunsch erst, wenn Ton kommt, und beginnt bei einer Pause (einstellbar, z. B. 2 s) automatisch einen neuen Titel – so wird aus einer Playlist eine Datei pro Lied
 - Pegelanzeige, Laufzeit, Knopf „Neuer Titel“ zum Trennen von Hand
-- Titel unter 20 Sekunden werden nicht getrennt (z. B. bei leisen Stellen im Lied); bei Bedarf die Stille-Grenze (dB) anpassen
+- **Werbung aussortieren** (an, Standard 60 s): Abschnitte, die kürzer als die eingestellte Grenze sind, landen im Unterordner `Aussortiert` (`… - kurz 01.mp3`) statt bei den Liedern; die Lieder werden lückenlos weiter nummeriert. Funktioniert, wenn vor und nach der Werbung eine kurze Pause ist. Versehentlich aussortierte Stücke holt **„Markierte zurückholen“** wieder in den Zielordner.
+- Ohne Werbefilter werden Teile unter 20 Sekunden nicht abgetrennt (z. B. leise Stellen im Lied); bei Bedarf die Stille-Grenze (dB) anpassen
 - Tipp: Andere Programme mit Hinweistönen (Chat, E-Mail) während der Aufnahme stummschalten – sie würden sonst mit aufgenommen.
 
 Fortschrittsanzeige pro Datei und gesamt, Protokoll und Abbrechen-Knopf.

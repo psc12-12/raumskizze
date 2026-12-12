@@ -85,9 +85,12 @@ class App(_Base):
         self.rec_split = tk.BooleanVar(value=True)
         self.rec_split_secs = tk.DoubleVar(value=2.0)
         self.rec_threshold = tk.IntVar(value=-50)
+        self.rec_discard = tk.BooleanVar(value=True)
+        self.rec_discard_secs = tk.IntVar(value=60)
         self.rec_state = tk.StringVar(value="Bereit.")
         self.rec_level_text = tk.StringVar(value="")
         self.rec_rows: dict[str, str] = {}  # Pfad -> Tree-ID
+        self.rec_discarded: dict[str, Path] = {}  # Tree-ID -> Pfad in „Aussortiert“
 
         self._set_icon()
         self._build_ui()
@@ -163,7 +166,8 @@ class App(_Base):
 
     def _make_tree(self, parent, columns, widths):
         frame = ttk.Frame(parent)
-        tree = ttk.Treeview(frame, columns=[c for c, _ in columns], show="headings", selectmode="extended")
+        tree = ttk.Treeview(frame, columns=[c for c, _ in columns], show="headings", selectmode="extended",
+                            height=5)
         for (cid, label), w in zip(columns, widths):
             tree.heading(cid, text=label)
             tree.column(cid, width=w, stretch=(w > 150), anchor="w")
@@ -258,7 +262,7 @@ class App(_Base):
         r1.pack(fill="x", pady=(8, 0))
         ttk.Checkbutton(r1, text="Erst starten, wenn Ton kommt", variable=self.rec_wait).pack(side="left")
         ttk.Checkbutton(r1, text="Bei Stille automatisch neuen Titel beginnen – ab",
-                        variable=self.rec_split).pack(side="left", padx=(24, 4))
+                        variable=self.rec_split, command=self._update_rec_opts).pack(side="left", padx=(24, 4))
         ttk.Spinbox(r1, from_=0.5, to=10, increment=0.5, width=5, textvariable=self.rec_split_secs
                     ).pack(side="left")
         ttk.Label(r1, text="Sekunden Pause").pack(side="left", padx=4)
@@ -270,6 +274,15 @@ class App(_Base):
         ttk.Spinbox(r2, from_=-80, to=-20, increment=5, width=5, textvariable=self.rec_threshold
                     ).pack(side="left")
         ttk.Label(r2, text="dB").pack(side="left", padx=4)
+        r3 = ttk.Frame(tab)
+        r3.pack(fill="x", pady=(6, 0))
+        self.rec_discard_cb = ttk.Checkbutton(
+            r3, text="Werbung aussortieren: Abschnitte kürzer als", variable=self.rec_discard)
+        self.rec_discard_cb.pack(side="left")
+        self.rec_discard_spin = ttk.Spinbox(r3, from_=10, to=180, increment=5, width=5,
+                                            textvariable=self.rec_discard_secs)
+        self.rec_discard_spin.pack(side="left", padx=4)
+        ttk.Label(r3, text="Sekunden in den Unterordner „Aussortiert“ verschieben").pack(side="left")
 
         ctl = ttk.Frame(tab)
         ctl.pack(fill="x", pady=10)
@@ -288,14 +301,21 @@ class App(_Base):
         ttk.Label(lv, textvariable=self.rec_level_text, width=9).pack(side="left", padx=(6, 0))
 
         frame, self.rec_tree = self._make_tree(
-            tab, [("name", "Aufgenommene Datei"), ("length", "Länge"), ("state", "Status")], [520, 90, 150])
+            tab, [("name", "Aufgenommene Datei"), ("length", "Länge"), ("state", "Status")], [520, 90, 190])
         frame.pack(fill="both", expand=True)
         self.rec_tree.bind("<Double-1>", lambda e: self._open_out_dir())
+        self.rec_tree.tag_configure("kurz", foreground="#8a6d00")
+        rb = ttk.Frame(tab)
+        rb.pack(fill="x", pady=(6, 0))
+        ttk.Button(rb, text="Markierte zurückholen", command=self._rec_restore).pack(side="left")
+        ttk.Label(rb, foreground="gray",
+                  text="← falls ein Lied versehentlich aussortiert wurde").pack(side="left", padx=6)
+        ttk.Button(rb, text="Zielordner öffnen", command=self._open_out_dir).pack(side="right")
 
         ttk.Label(tab, foreground="gray", wraplength=900, justify="left",
                   text="„Systemklang“ nimmt alles auf, was gerade über Lautsprecher/Kopfhörer läuft – "
                        "auch Hinweistöne anderer Programme. Gespeichert wird als MP3 im Zielordner "
-                       "(Qualität siehe oben). Titel unter 20 Sekunden werden nicht getrennt. "
+                       "(Qualität siehe oben). Werbung wird nur erkannt, wenn vor und nach ihr eine kurze Pause ist. "
                        "Bitte nur für private Zwecke und Inhalte aufnehmen, die du aufnehmen darfst."
                   ).pack(anchor="w", pady=(6, 0))
         return tab
@@ -328,6 +348,31 @@ class App(_Base):
         elif not self.recorder:
             self.rec_state.set("Bereit.")
 
+    def _update_rec_opts(self):
+        state = "normal" if self.rec_split.get() else "disabled"
+        self.rec_discard_cb.configure(state=state)
+        self.rec_discard_spin.configure(state=state)
+
+    def _rec_restore(self):
+        moved = 0
+        for iid in self.rec_tree.selection():
+            path = self.rec_discarded.pop(iid, None)
+            if not path or not path.exists():
+                continue
+            target = unique_path(path.parent.parent / path.name.replace(" - kurz ", " - Abschnitt "))
+            try:
+                path.replace(target)
+            except OSError as e:
+                messagebox.showerror("Fehler", f"{path.name} konnte nicht verschoben werden:\n{e}")
+                continue
+            self.rec_tree.item(iid, tags=())
+            self.rec_tree.set(iid, "name", target.name)
+            self.rec_tree.set(iid, "state", "Zurückgeholt ✔")
+            self._log(f"↩ Zurückgeholt: {target}")
+            moved += 1
+        if not moved:
+            messagebox.showinfo("Zurückholen", "Bitte in der Liste aussortierte Abschnitte markieren.")
+
     def _toggle_recording(self):
         if self.recorder and self.recorder.running:
             self.rec_btn.configure(state="disabled")
@@ -344,6 +389,7 @@ class App(_Base):
         try:
             split = float(self.rec_split_secs.get()) if self.rec_split.get() else None
             threshold = float(self.rec_threshold.get())
+            discard = float(self.rec_discard_secs.get()) if (split is not None and self.rec_discard.get()) else None
         except (tk.TclError, ValueError):
             messagebox.showerror("Ungültige Eingabe", "Bitte gültige Zahlen für Pause und Stille-Grenze eingeben.")
             return
@@ -353,6 +399,10 @@ class App(_Base):
             wait_for_sound=self.rec_wait.get(),
             split_silence=split,
             silence_db=threshold,
+            # Mit Werbefilter jeden Abschnitt einzeln lassen, sonst kurze Teile an den Titel anhängen
+            min_track=0 if discard else 20,
+            discard_shorter=discard,
+            on_track_discarded=lambda old, new, secs: self._emit("rec_discard", str(old), new, secs),
             on_level=lambda db: self._emit("rec_level", db),
             on_status=lambda st, secs: self._emit("rec_status", st, secs),
             on_track_started=lambda p: self._emit("rec_track", str(p), None),
@@ -402,6 +452,18 @@ class App(_Base):
                 self.rec_tree.set(iid, "state", "Gespeichert ✔")
                 self._log(f"✔ Mitschnitt gespeichert: {path}")
             self.rec_tree.see(iid)
+        elif kind == "rec_discard":
+            old, new, secs = data
+            iid = self.rec_rows.pop(old, None)
+            if iid is None:
+                iid = self.rec_tree.insert("", "end", values=("", "", ""))
+            self.rec_rows[str(new)] = iid
+            self.rec_discarded[iid] = new
+            self.rec_tree.item(iid, tags=("kurz",))
+            self.rec_tree.set(iid, "name", "Aussortiert/" + new.name)
+            self.rec_tree.set(iid, "length", self._fmt_secs(secs))
+            self.rec_tree.set(iid, "state", "Aussortiert (Werbung?)")
+            self._log(f"✂ Kurzer Abschnitt ({self._fmt_secs(secs)}) aussortiert: {new}")
         elif kind == "rec_stopped":
             for path, iid in list(self.rec_rows.items()):
                 if self.rec_tree.set(iid, "state") == "Nimmt auf …":
@@ -411,14 +473,16 @@ class App(_Base):
                         self.rec_tree.delete(iid)
                         del self.rec_rows[path]
             n = len(self.recorder.tracks) if self.recorder else 0
+            k = len(self.recorder.discarded) if self.recorder else 0
             self.recorder = None
             self.rec_btn.configure(text="●  Aufnahme starten", state="normal")
             self.rec_split_btn.configure(state="disabled")
             self.rec_combo.configure(state="readonly")
             self.rec_meter["value"] = 0
             self.rec_level_text.set("")
-            self.rec_state.set(f"Aufnahme beendet – {n} Datei(en) gespeichert.")
-            self._log(f"Aufnahme beendet – {n} Datei(en) im Zielordner.")
+            extra = f", {k} kurze(r) Abschnitt(e) aussortiert" if k else ""
+            self.rec_state.set(f"Aufnahme beendet – {n} Datei(en) gespeichert{extra}.")
+            self._log(f"Aufnahme beendet – {n} Datei(en) im Zielordner{extra}.")
 
     def _enable_drop(self, widget):
         """Drag & Drop, falls tkinterdnd2 installiert ist (optional)."""

@@ -138,6 +138,8 @@ class Recorder:
     split_silence:   Bei Stille von mindestens so vielen Sekunden wird ein neuer Titel
                      (neue Datei) begonnen; None = alles in eine Datei.
     min_track:       Kürzere Titel werden bei Stille nicht getrennt, sondern fortgesetzt.
+    discard_shorter: Abschnitte kürzer als so viele Sekunden (meist Werbung) werden nach
+                     dem Aufnehmen in den Unterordner „Aussortiert“ verschoben (None = aus).
     """
 
     def __init__(
@@ -150,11 +152,13 @@ class Recorder:
         split_silence: Optional[float] = None,
         silence_db: float = -50.0,
         min_track: float = 20.0,
+        discard_shorter: Optional[float] = None,
         max_seconds: Optional[float] = None,
         on_level: Optional[Callable[[float], None]] = None,
         on_status: Optional[Callable[[str, float], None]] = None,
         on_track_started: Optional[Callable[[Path], None]] = None,
         on_track_finished: Optional[Callable[[Path, float], None]] = None,
+        on_track_discarded: Optional[Callable[[Path, Path, float], None]] = None,
         on_error: Optional[Callable[[str], None]] = None,
         on_stopped: Optional[Callable[[], None]] = None,
         ffmpeg: Optional[str] = None,
@@ -168,16 +172,19 @@ class Recorder:
         self.split_silence = split_silence
         self.silence_db = silence_db
         self.min_track = min_track
+        self.discard_shorter = discard_shorter
         self.max_seconds = max_seconds
         self.on_level = on_level or (lambda db: None)
         self.on_status = on_status or (lambda state, secs: None)
         self.on_track_started = on_track_started or (lambda p: None)
         self.on_track_finished = on_track_finished or (lambda p, s: None)
+        self.on_track_discarded = on_track_discarded or (lambda old, new, s: None)
         self.on_error = on_error or (lambda msg: None)
         self.on_stopped = on_stopped or (lambda: None)
         self.ffmpeg = ffmpeg or find_ffmpeg()
         self.samplerate = samplerate
-        self.tracks: list[Path] = []
+        self.tracks: list[Path] = []      # behaltene Titel
+        self.discarded: list[Path] = []   # aussortierte kurze Abschnitte
         self._stop = threading.Event()
         self._split_now = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -230,6 +237,21 @@ class Recorder:
         elif w.frames == 0:
             w.path.unlink(missing_ok=True)
             self.tracks.remove(w.path)
+        elif self.discard_shorter and w.seconds < self.discard_shorter:
+            self.tracks.remove(w.path)   # Nummer wird für den nächsten Titel wieder frei
+            folder = self.out_dir / "Aussortiert"
+            folder.mkdir(exist_ok=True)
+            n = len(self.discarded) + 1
+            new = unique_path(folder / f"{self.name_prefix} {self._session} - kurz {n:02d}.mp3")
+            try:
+                w.path.replace(new)
+            except OSError as e:
+                self.on_error(f"Konnte {w.path.name} nicht aussortieren: {e}")
+                self.tracks.append(w.path)
+                self.on_track_finished(w.path, w.seconds)
+                return
+            self.discarded.append(new)
+            self.on_track_discarded(w.path, new, w.seconds)
         else:
             self.on_track_finished(w.path, w.seconds)
 

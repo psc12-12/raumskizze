@@ -109,3 +109,31 @@ def test_min_track_prevents_split(tmp_path, monkeypatch):
 def test_only_silence_creates_no_file(tmp_path, monkeypatch):
     tracks = run(tmp_path, monkeypatch, [("stille", 3)], split_silence=1.5)
     assert tracks == [] and not list(tmp_path.glob("*.mp3"))
+
+
+AD_SCRIPT = [("stille", 1), ("ton", 8), ("stille", 3),   # Lied 1
+             ("ton", 3), ("stille", 3),                    # Werbung
+             ("ton", 2), ("stille", 2),                    # noch ein Spot
+             ("ton", 8), ("stille", 3)]                    # Lied 2
+
+
+def test_discard_short_sections(tmp_path, monkeypatch):
+    found = []
+
+    def on_discarded(old, new, secs):
+        found.append((old.name, new, secs))
+
+    tracks = run(tmp_path, monkeypatch, AD_SCRIPT, split_silence=1.5, min_track=0,
+                 discard_shorter=6, on_track_discarded=on_discarded)
+    names = [p.name for p, _ in tracks]
+    assert len(names) == 2 and names[0].endswith("- 01.mp3") and names[1].endswith("- 02.mp3")
+    assert all(d >= 8 for _, d in tracks)
+    kurz = sorted((tmp_path / "Aussortiert").glob("*.mp3"))
+    assert [p.name.split(" - ")[-1] for p in kurz] == ["kurz 01.mp3", "kurz 02.mp3"]
+    assert [round(f[2]) for f in found] == [4, 3]
+    assert sorted(p.name for p in tmp_path.glob("*.mp3")) == sorted(names)
+
+
+def test_without_discard_nothing_moved(tmp_path, monkeypatch):
+    tracks = run(tmp_path, monkeypatch, AD_SCRIPT, split_silence=1.5, min_track=0)
+    assert len(tracks) == 4 and not (tmp_path / "Aussortiert").exists()
