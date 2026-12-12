@@ -51,9 +51,12 @@ def _com_init():
 
 
 def _soundcard():
-    _com_init()
+    # Reihenfolge wichtig: Beim ersten Import richtet soundcard COM im aktuellen Thread
+    # selbst ein und bricht ab, wenn COM dort schon eingerichtet ist. Danach muss jeder
+    # weitere Thread COM selbst einrichten.
     import soundcard  # noqa: WPS433 – bewusst spät importiert
 
+    _com_init()
     return soundcard
 
 
