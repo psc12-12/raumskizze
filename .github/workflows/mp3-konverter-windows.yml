@@ -37,7 +37,18 @@ jobs:
             exit 1
           }
 
-      - name: EXE bauen
+      - name: Inno Setup bereitstellen
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Bisherige Version zum Vergleich holen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download mp3-konverter -p "*.exe" -D vorher || echo "keine bisherige Version"
+
+      - name: Programm bauen
         shell: cmd
         run: |
           call build_windows\build.bat > build.log 2>&1
@@ -45,24 +56,47 @@ jobs:
             powershell -NoProfile -Command "$t = (Get-Content build.log -Tail 40) -join '%%0A'; Write-Output ('::error title=Build fehlgeschlagen::' + $t)"
             exit /b 1
           )
+          findstr /C:"Bootloader konnte nicht" build.log && echo ::warning title=Bootloader::Standard-Bootloader verwendet
+          dir dist
 
-      - name: Selbsttest der fertigen EXE
+      - name: Selbsttest des fertigen Programms
         shell: pwsh
         run: |
           $log = Join-Path $PWD "selftest.log"
-          $p = Start-Process -FilePath "dist\MP3-Konverter.exe" -ArgumentList "--selftest", "`"$log`"" -Wait -PassThru
+          $p = Start-Process -FilePath "dist\MP3-Konverter\MP3-Konverter.exe" -ArgumentList "--selftest", "`"$log`"" -Wait -PassThru
           Get-Content $log
-          "Exit-Code: $($p.ExitCode)"
           $text = ((Get-Content $log) -join '%0A')
-          if ($p.ExitCode -ne 0) { Write-Output "::error title=Selbsttest fehlgeschlagen::$text" }
-          else { Write-Output "::notice title=Selbsttest::$text" }
-          "Größe: {0:N1} MB" -f ((Get-Item dist\MP3-Konverter.exe).Length / 1MB)
-          if ($p.ExitCode -ne 0) { exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Output "::error title=Selbsttest fehlgeschlagen::$text"; exit 1 }
+          Write-Output "::notice title=Selbsttest::$text"
+
+      - name: Virenprüfung mit Windows Defender
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          try { Update-MpSignature -ErrorAction Stop } catch { Write-Output "Signatur-Update: $_" }
+          $sig = try { (Get-MpComputerStatus).AntivirusSignatureVersion } catch { "unbekannt" }
+          $zeilen = @("Defender-Signaturen: $sig")
+          $neuBefund = $false
+          $ziele = @("dist\MP3-Konverter-Setup.exe", "dist\MP3-Konverter\MP3-Konverter.exe", "dist\MP3-Konverter") + (Get-ChildItem vorher -Filter *.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          foreach ($z in $ziele) {
+            if (-not (Test-Path $z)) { continue }
+            $out = & $mp -Scan -ScanType 3 -File (Resolve-Path $z).Path -DisableRemediation 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            $treffer = ($out -split "`n" | Where-Object { $_ -match "Threat|Bedrohung" } | Select-Object -First 3) -join " / "
+            $ergebnis = switch ($code) { 0 { "sauber" } 2 { "BEFUND: $treffer" } default { "Scan-Code $code" } }
+            $zeilen += "$($z.Replace($PWD.Path + '\', '')): $ergebnis"
+            if ($code -eq 2 -and $z -notlike "*vorher*") { $neuBefund = $true }
+          }
+          $text = $zeilen -join '%0A'
+          if ($neuBefund) { Write-Output "::error title=Virenprüfung::$text"; exit 1 }
+          Write-Output "::notice title=Virenprüfung::$text"
 
       - uses: actions/upload-artifact@v4
         with:
           name: MP3-Konverter
-          path: mp3-konverter/dist/MP3-Konverter.exe
+          path: |
+            mp3-konverter/dist/MP3-Konverter-Setup.exe
+            mp3-konverter/dist/MP3-Konverter-portable.zip
 
       - name: Als Download (Release) veröffentlichen
         shell: bash
@@ -70,7 +104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete mp3-konverter --yes --cleanup-tag || true
-          gh release create mp3-konverter dist/MP3-Konverter.exe \
+          gh release create mp3-konverter dist/MP3-Konverter-Setup.exe dist/MP3-Konverter-portable.zip \
             --target "$GITHUB_SHA" \
             --title "MP3-Konverter für Windows" \
-            --notes "Doppelklick auf MP3-Konverter.exe – keine Installation nötig, ffmpeg ist eingebaut. Gebaut aus ${GITHUB_SHA::7} (${GITHUB_REF_NAME})."
+            --notes "**MP3-Konverter-Setup.exe** herunterladen und doppelklicken – installiert ohne Administratorrechte, legt Startmenü- und Desktop-Verknüpfung an. Alternativ **MP3-Konverter-portable.zip** entpacken und MP3-Konverter.exe starten. ffmpeg ist eingebaut. Gebaut aus ${GITHUB_SHA::7} (${GITHUB_REF_NAME}) und mit Windows Defender geprüft."

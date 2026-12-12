@@ -30,14 +30,16 @@ Fortschrittsanzeige pro Datei und gesamt, Protokoll und Abbrechen-Knopf.
 
 > Gefunden werden nur Dateien, die die Seite direkt verlinkt oder einbettet. Streaming-Dienste (YouTube, Spotify …) werden bewusst nicht unterstützt. Bitte nur Inhalte herunterladen, für die du die Rechte hast.
 
-## Windows: fertige EXE (empfohlen)
+## Windows: fertiges Programm (empfohlen)
 
-**[MP3-Konverter.exe herunterladen](https://github.com/psc12-12/raumskizze/releases/download/mp3-konverter/MP3-Konverter.exe)** – speichern und doppelklicken. Keine Installation, kein Python, ffmpeg ist eingebaut.
+- **[MP3-Konverter-Setup.exe herunterladen](https://github.com/psc12-12/raumskizze/releases/download/mp3-konverter/MP3-Konverter-Setup.exe)** → doppelklicken → installiert ohne Administratorrechte, mit Verknüpfung im Startmenü und auf dem Desktop. Deinstallieren über *Einstellungen → Apps*.
+- Oder ohne Installation: **[MP3-Konverter-portable.zip](https://github.com/psc12-12/raumskizze/releases/download/mp3-konverter/MP3-Konverter-portable.zip)** entpacken und im Ordner `MP3-Konverter.exe` starten (den Ordner `_internal` daneben lassen).
 
-- Der erste Start dauert ein paar Sekunden (die EXE entpackt sich kurz).
-- Windows SmartScreen meldet evtl. „Der Computer wurde durch Windows geschützt“, weil die Datei nicht signiert ist → **Weitere Informationen → Trotzdem ausführen**.
-- Die EXE wird bei jeder Änderung am Programm automatisch von GitHub Actions auf Windows gebaut und getestet (`.github/workflows/mp3-konverter-windows.yml`).
-- Selbst bauen auf einem Windows-PC mit Python: Doppelklick auf `build_windows\build.bat` → Ergebnis in `dist\MP3-Konverter.exe`.
+Kein Python nötig, ffmpeg ist eingebaut. Jede Version wird von GitHub Actions auf Windows aus diesem Quelltext gebaut, getestet und mit **Windows Defender geprüft**.
+
+**Warnungen beim Herunterladen/Starten:** Das Programm ist nicht digital signiert (ein Zertifikat kostet jährlich Geld). Deshalb kann Windows SmartScreen „Der Computer wurde durch Windows geschützt“ melden → *Weitere Informationen → Trotzdem ausführen*. Meldet ein Virenscanner einen Fund, ist das bei mit PyInstaller gebauten Programmen meist ein Fehlalarm; du kannst die Datei auf [virustotal.com](https://www.virustotal.com) prüfen lassen und sie bei Microsoft als Fehlalarm melden: <https://www.microsoft.com/de-de/wdsi/filesubmission>.
+
+Selbst bauen auf einem Windows-PC mit Python: Doppelklick auf `build_windows\build.bat` (für das Setup zusätzlich [Inno Setup](https://jrsoftware.org/isinfo.php) installieren).
 
 ## Installation (ohne EXE, alle Systeme)
 
