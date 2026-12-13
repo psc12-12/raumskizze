@@ -2883,6 +2883,15 @@ function energyAuto(){
   d.soc = one(/battery.*(capacity|soc|state_of_charge|level|charge_level)|ladezustand|(^|_)soc($|_)|state_of_charge/i, isPct, /min|max|limit|reserve|target|setting|backup/i);
   d.bat = one(/battery.*(power|leistung)|bat_power|charge_power|discharge_power/i, isW, noTot);
   d.today = one(/today.*(yield|solar|pv|energy)|(solar|pv).*today|tagesertrag|daily.*(yield|solar|pv)|ertrag.*heute/i, isKWh, /export|import|grid|consum|load|charge|discharge|feed/i);
+  const ex = /export|feed|einspeis|sell|sold|ausspeis|to_grid|grid_out/i, im = /import|bezug|purchas|bought|from_grid|grid_in|grid_consum|netzbezug/i;
+  const dayRe = /today|daily|heute|tages|_day($|_)/i, totRe = /total|gesamt|lifetime|summe|_sum|zaehler|zähler|meter/i;
+  const notTot = /yesterday|month|year|week|monat|jahr|gestern|cost|price|kosten|preis/i;
+  const pick2 = (dir, other, isDay) => enPick(L, dir, isKWh, other).filter(e => {
+    const t = e.id + ' ' + e.name; if (notTot.test(t)) return false;
+    return isDay ? dayRe.test(t) : !dayRe.test(t);
+  }).sort((a, b) => (totRe.test(b.id + b.name) ? 1 : 0) - (totRe.test(a.id + a.name) ? 1 : 0))[0] || null;
+  d.expToday = pick2(ex, im, true); d.expTotal = pick2(ex, im, false);
+  d.impToday = pick2(im, ex, true); d.impTotal = pick2(im, ex, false);
   d.all = L;
   return d;
 }
@@ -2898,7 +2907,7 @@ function energyData(){
     d.pvSrc = pvIds.map(enEnt).filter(Boolean);
     d.pv = d.pvSrc.length ? d.pvSrc.reduce((a, e) => a + (toW(e.st) || 0), 0) : null;
   }
-  for (const k of ['load', 'grid', 'soc', 'bat', 'today']) if (cfg[k]) d[k] = enEnt(cfg[k]);
+  for (const k of ['load', 'grid', 'soc', 'bat', 'today', 'expToday', 'expTotal', 'impToday', 'impTotal']) if (cfg[k]) d[k] = enEnt(cfg[k]);
   d.gridSign = cfg.gridInvert ? -1 : 1; d.batSign = cfg.batInvert ? -1 : 1;
   return d;
 }
@@ -2993,6 +3002,12 @@ function pvSchema(d, g, b){
     ${load != null ? chip(248, 127, fmtW(load), 'cold') : ''}
   </svg>`;
 }
+// Energiewert (Wh/kWh/MWh) als kWh bzw. ab 1000 kWh als MWh
+function fmtKWh(st){
+  const v = st ? numOr(st.state) : null; if (v == null) return '–';
+  const u = String(st.attributes.unit_of_measurement || ''), k = u === 'Wh' ? v / 1000 : u === 'MWh' ? v * 1000 : v;
+  return Math.abs(k) >= 1000 ? `${fmt(k / 1000, 2)} MWh` : `${fmt(k, k < 100 ? 1 : 0)} kWh`;
+}
 function pvDashHtml(d, g, b){
   const load = d.load ? toW(d.load.st) : null, pv = d.pv, soc = d.soc ? numOr(d.soc.st.state) : null;
   const ids = [...d.pvSrc.map(e => e.id), d.load?.id, d.grid?.id, d.soc?.id].filter(Boolean);
@@ -3007,6 +3022,10 @@ function pvDashHtml(d, g, b){
         {cls:g == null || Math.abs(g) < 20 ? '' : g < 0 ? 'err' : 'ok', ids:d.grid?.id, title:'Netz'})}
       ${ksTile('bat', 'Akku', soc == null ? '–' : fmt(soc, 0) + ' %', b == null ? '' : Math.abs(b) < 20 ? 'ruht' : `${b > 0 ? 'lädt' : 'entlädt'} ${fmtW(Math.abs(b))}`,
         {cls:soc == null ? '' : soc < 20 ? 'err' : 'ok', ids:d.soc?.id, title:'Akku'})}
+      ${d.expToday || d.expTotal ? ksTile('plug', d.expToday ? 'Einspeisung heute' : 'Einspeisung gesamt', fmtKWh((d.expToday || d.expTotal).st), d.expToday && d.expTotal ? 'gesamt ' + fmtKWh(d.expTotal.st) : d.expToday ? '' : 'Zählerstand',
+        {cls:'ok', ids:(d.expToday || d.expTotal).id, title:d.expToday ? 'Einspeisung heute' : 'Einspeisung gesamt'}) : ''}
+      ${d.impToday || d.impTotal ? ksTile('plug', d.impToday ? 'Netzbezug heute' : 'Netzbezug gesamt', fmtKWh((d.impToday || d.impTotal).st), d.impToday && d.impTotal ? 'gesamt ' + fmtKWh(d.impTotal.st) : d.impToday ? '' : 'Zählerstand',
+        {cls:'warn', ids:(d.impToday || d.impTotal).id, title:d.impToday ? 'Netzbezug heute' : 'Netzbezug gesamt'}) : ''}
       ${ksTile(stale ? 'err' : 'ok', 'Wechselrichter-Verbindung', stale ? (ag ? 'keine neuen Werte ' + ag.text.replace(/^vor /, 'seit ') : 'keine Daten') : 'OK', ag ? 'aktualisiert ' + ag.text : '', {wide:true, cls:stale ? 'err' : 'ok', ic:stale ? 'err' : 'ok'})}
     </div>
     <div class="ks-schemabox"${d.pvSrc.length ? ` data-act="en-chart" data-ids="${esc(d.pvSrc.map(e => e.id).join(','))}" data-title="Photovoltaik"` : ''}>${pvSchema(d, g, b)}</div>
@@ -3288,6 +3307,10 @@ function sourcesHtml(){
     <div class="field"><label class="lbl" for="enSrc_soc">🔋 Akku-Ladestand</label>${sel('enSrc_soc', C, cfg.soc, autoName(a.soc))}</div>
     <div class="field"><label class="lbl" for="enSrc_bat">🔋 Akku-Leistung</label>${sel('enSrc_bat', P, cfg.bat, autoName(a.bat))}
       <label class="note"><input type="checkbox" id="enInv_bat"${cfg.batInvert ? ' checked' : ''}> Vorzeichen umkehren (aktiv, wenn Laden und Entladen vertauscht angezeigt werden)</label></div>
+    <div class="field"><label class="lbl" for="enSrc_expToday">⬆️ Einspeisung heute (kWh)</label>${sel('enSrc_expToday', E, cfg.expToday, autoName(a.expToday))}</div>
+    <div class="field"><label class="lbl" for="enSrc_expTotal">⬆️ Einspeisung gesamt (Zählerstand)</label>${sel('enSrc_expTotal', E, cfg.expTotal, autoName(a.expTotal))}</div>
+    <div class="field"><label class="lbl" for="enSrc_impToday">⬇️ Netzbezug heute (kWh)</label>${sel('enSrc_impToday', E, cfg.impToday, autoName(a.impToday))}</div>
+    <div class="field"><label class="lbl" for="enSrc_impTotal">⬇️ Netzbezug gesamt (Zählerstand)</label>${sel('enSrc_impTotal', E, cfg.impTotal, autoName(a.impTotal))}</div>
     <div class="row"><button class="btn" data-act="en-src-reset">Alles auf automatisch</button></div>`;
 }
 insp.addEventListener('change', e => {
