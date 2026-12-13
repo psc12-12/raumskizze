@@ -368,10 +368,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   background:linear-gradient(160deg,#242a32,#1b1f25);border:1px solid #2f363f;border-radius:16px;padding:12px 12px 11px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04);cursor:pointer;min-width:0}
 .kt-t.wide{grid-column:1/-1}
 .kt-t .kt-i{grid-row:1/4;width:28px;height:28px;fill:none;stroke:#e9edf1;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.kt-t .kt-i.hot{stroke:#ff9f1c;fill:rgba(255,159,28,.25)}.kt-t .kt-i.ok{stroke:#fff;fill:#22c55e}.kt-t .kt-i.err{stroke:#fff;fill:#ef4444}
+.kt-t .kt-i.hot{stroke:#ff9f1c;fill:rgba(255,159,28,.25)}.kt-t .kt-i.sun{stroke:#ffc21a;fill:rgba(255,194,26,.25)}.kt-t .kt-i.ok{stroke:#fff;fill:#22c55e}.kt-t .kt-i.err{stroke:#fff;fill:#ef4444}
 .kt-l{font-size:13px;color:#c3cad3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kt-v{font-size:21px;font-weight:700;font-family:var(--f-display);font-variant-numeric:tabular-nums;line-height:1.2;color:#f3f5f7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kt-v.hot{color:#ff9f1c}.kt-v.ok{color:#22c55e}.kt-v.err{color:#ef4444}.kt-v.warn{color:#f5b400}.kt-v.idle{color:#8fb4ff}
+.kt-v.hot{color:#ff9f1c}.kt-v.sun{color:#ffc21a}.kt-v.ok{color:#22c55e}.kt-v.err{color:#ef4444}.kt-v.warn{color:#f5b400}.kt-v.idle{color:#8fb4ff}
 .kt-t small{grid-column:2;font-size:11.5px;color:#98a2ad;line-height:1.3}
 .ks-schemabox{background:radial-gradient(120% 90% at 50% 0%,#252b33,#14171b);border:1px solid #2f363f;border-radius:16px;padding:6px 4px 2px;cursor:pointer}
 .ks-schema{display:block;width:100%;height:auto}
@@ -383,6 +383,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .ks-schema .kp{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .ks-schema .kp-f{fill:none;stroke:rgba(255,255,255,.7);stroke-width:1.4;stroke-dasharray:5 6;animation:ksflow 1.1s linear infinite}
 @keyframes ksflow{to{stroke-dashoffset:-11}}
+.ks-schema .kp-f.rev{animation-direction:reverse}
+.ks-schema .kc.sun rect{fill:#b7791f}.ks-schema .kc.bat rect{fill:#15803d}.ks-schema .kc.feed rect{fill:#0f766e}
+.ks-schema .pvc{fill:#1d3b78;stroke:#9fb4d8;stroke-width:.5}.ks-schema .pvc.on{fill:#2552a8}
+.ks-schema .pvsun{filter:drop-shadow(0 0 5px #ffd23f)}
+.ks-schema .pvbat{fill:#2a2f36;stroke:#cfd5dc;stroke-width:1.2}
+.ks-schema .pvmast{fill:none;stroke:#aab1b9;stroke-width:1.6;stroke-linecap:round}
+.ks-schema .pvroof{fill:none;stroke:#cf2e25;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
 .ks-schema .kpu circle{fill:#4b525c;stroke:#cfd5dc;stroke-width:1}.ks-schema .kpu path{fill:#e9edf1}.ks-schema .kpu.on circle{fill:#16a34a}
 .ks-schema .kmx{fill:#c3c9d0;stroke:#6b737d;stroke-width:.8}
 .ks-schema .ksilo{fill:#2a2f36;stroke:#bfc6ce;stroke-width:1.2}.ks-schema .ksilo-rim{fill:#d6dbe1}
@@ -1412,7 +1419,7 @@ function renderInspector(){
   }
   insp.innerHTML = html; insp.hidden = false;
   insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'wxpanel', 'assist', 'fbh'].includes(sel.kind));
-  insp.classList.toggle('ksdark', sel.kind === 'kessel');
+  insp.classList.toggle('ksdark', sel.kind === 'kessel' || sel.kind === 'energy');
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -2934,7 +2941,7 @@ function energyPanelHtml(){
   if (!d) return `<div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><p class="note">Keine Werte von SolaX oder Anker Solix gefunden.</p>`;
   return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
     <div class="face front"><div class="ih"><h2>Energie</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div>
-      <div class="en-flow" id="enFlow"></div>
+      <div id="enFlow"></div>
       <div class="ih"><p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p><button class="btn" data-act="en-src">⚙ Datenquellen</button></div>
       <input id="enSearch" type="search" placeholder="Werte durchsuchen, z. B. Batterie, Spannung, heute" value="${esc(enFilter)}" aria-label="Werte durchsuchen">
       <div id="enAll"></div></div>
@@ -2950,6 +2957,64 @@ function ageInfo(ids){
   const t = Math.min(...ts);
   return {text:agoText(t), stale:(Date.now() - t) / 60000 > STALE_MIN};
 }
+// PV im Stil des Kesselfelds: Kacheln + animierter Energiefluss
+function pvSchema(d, g, b){
+  const pv = d.pv, load = d.load ? toW(d.load.st) : null, soc = d.soc ? numOr(d.soc.st.state) : null;
+  const chip = (x, y, txt, kind) => { const w = Math.round(txt.length * 5.3 + 10);
+    return `<g class="kc ${kind}" transform="translate(${x},${y})"><rect x="${-w / 2}" y="-8" width="${w}" height="16" rx="4"/><text y="3.6" text-anchor="middle">${esc(txt)}</text></g>`; };
+  // Leitung mit Fluss: Richtung, Tempo nach Leistung
+  const line = (dd, col, w, rev) => { const act = w != null && Math.abs(w) > 20, dur = (2.2 - 1.7 * Math.min(1, Math.abs(w || 0) / 5000)).toFixed(2);
+    return `<path d="${dd}" class="kp" stroke="${act ? col : '#3a414b'}"/>${act ? `<path d="${dd}" class="kp-f${rev ? ' rev' : ''}" style="animation-duration:${dur}s"/>` : ''}`; };
+  const sun = pv != null && pv > 20;
+  const cells = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++){ const x = 46 + c * 14 + r * 5, y = 20 + r * 10;
+    cells.push(`<path d="M${x} ${y}h12l-3 8.5h-12z" class="pvc${sun ? ' on' : ''}"/>`); }
+  const fill = soc == null ? 0 : Math.max(0, Math.min(1, soc / 100)), bh = 44 * fill;
+  const gImp = g != null && g < 0, gCol = gImp ? '#ef4444' : '#2dd4bf';
+  return `<svg class="ks-schema" viewBox="0 0 362 206" role="img" aria-label="Energiefluss: PV ${fmtW(pv)}, Haus ${fmtW(load)}">
+    ${line('M80 54V95H160', '#f5b400', pv, false)}
+    ${d.soc || d.bat ? line('M80 146V115H160', '#22c55e', b, b != null && b > 0) : ''}
+    ${d.grid ? line('M295 62V95H200', gCol, g, !gImp) : ''}
+    ${d.load ? line('M200 115H295V132', '#60a5fa', load, false) : ''}
+    <g>${sun ? '<circle cx="128" cy="16" r="9" fill="#ffd23f" class="pvsun"/>' : '<path d="M131 9a8 8 0 1 0 6 11 6.5 6.5 0 0 1-6-11z" fill="#c9d1e0"/>'}${cells.join('')}
+      <path d="M58 50v6M104 50v6" class="kleg"/></g>
+    <text x="74" y="70" text-anchor="end" class="kcap">PHOTOVOLTAIK</text>
+    <rect x="160" y="82" width="40" height="46" rx="5" class="kbody"/><rect x="166" y="90" width="28" height="13" rx="2" fill="#0b1310"/>
+    <text x="180" y="99" text-anchor="middle" class="kdisp" style="font-size:6.5px">${pv == null ? '–' : (pv / 1000).toFixed(1) + 'kW'}</text>
+    <circle cx="180" cy="117" r="3" fill="${sun ? '#5cf08a' : '#6b737d'}"/><text x="180" y="140" text-anchor="middle" class="kcap">WECHSELRICHTER</text>
+    ${d.soc || d.bat ? `<rect x="58" y="146" width="44" height="50" rx="5" class="pvbat"/><rect x="72" y="142" width="16" height="5" rx="1.5" fill="#cfd5dc"/>
+      <rect x="61" y="${(193 - bh).toFixed(1)}" width="38" height="${bh.toFixed(1)}" rx="3" fill="${soc != null && soc < 20 ? '#ef4444' : '#22c55e'}" opacity=".85"/>
+      <text x="80" y="175" text-anchor="middle" class="kbig">${soc == null ? '–' : fmt(soc, 0) + ' %'}</text><text x="128" y="186" class="kcap">AKKU</text>` : ''}
+    ${d.grid ? `<path d="M295 6l-14 56M295 6l14 56M284 50h22M287 36h16M290 22h10M275 22h40M279 36h32" class="pvmast"/><text x="325" y="60" class="kcap">NETZ</text>` : ''}
+    ${d.load ? `<path d="M268 160l27-24 27 24" class="pvroof"/><rect x="274" y="158" width="42" height="34" rx="2" class="kbody"/><rect x="289" y="174" width="12" height="18" fill="#2b2f35"/>
+      <rect x="279" y="164" width="8" height="7" fill="${(load || 0) > 300 ? '#ffd27a' : '#4b525c'}"/><rect x="303" y="164" width="8" height="7" fill="${(load || 0) > 300 ? '#ffd27a' : '#4b525c'}"/><text x="330" y="200" class="kcap">HAUS</text>` : ''}
+    ${pv != null ? chip(120, 84, fmtW(pv), 'sun') : ''}
+    ${b != null ? chip(120, 127, Math.abs(b) < 20 ? 'ruht' : (b > 0 ? '▲ ' : '▼ ') + fmtW(Math.abs(b)), 'bat') : ''}
+    ${g != null ? chip(248, 84, Math.abs(g) < 20 ? '0 W' : (gImp ? '⬇ ' : '⬆ ') + fmtW(Math.abs(g)), gImp ? 'hot' : 'feed') : ''}
+    ${load != null ? chip(248, 127, fmtW(load), 'cold') : ''}
+  </svg>`;
+}
+function pvDashHtml(d, g, b){
+  const load = d.load ? toW(d.load.st) : null, pv = d.pv, soc = d.soc ? numOr(d.soc.st.state) : null;
+  const ids = [...d.pvSrc.map(e => e.id), d.load?.id, d.grid?.id, d.soc?.id].filter(Boolean);
+  const ag = ageInfo(ids), stale = ag ? ag.stale : pv == null;
+  const imp = g != null && g < 0 ? -g : 0, exp = g != null && g > 0 ? g : 0;
+  const aut = load != null && load > 50 ? Math.max(0, Math.min(100, (1 - imp / load) * 100)) : null;
+  const eig = pv != null && pv > 50 && g != null ? Math.max(0, Math.min(100, (1 - exp / pv) * 100)) : null;
+  return `<div class="kt">
+      ${ksTile('sun', 'Photovoltaik', fmtW(pv), d.today ? `heute ${fmtState(d.today.st)}` : '', {cls:pv > 20 ? 'sun' : 'idle', ic:pv > 20 ? 'sun' : '', ids:d.pvSrc.map(e => e.id).join(','), title:'Photovoltaik'})}
+      ${ksTile('home', 'Hausverbrauch', fmtW(load), '', {ids:d.load?.id, title:'Hausverbrauch'})}
+      ${ksTile('plug', 'Netz', g == null ? '–' : Math.abs(g) < 20 ? '0 W' : fmtW(Math.abs(g)), g == null ? '' : Math.abs(g) < 20 ? 'kein Austausch' : g < 0 ? 'Bezug aus dem Netz' : 'Einspeisung ins Netz',
+        {cls:g == null || Math.abs(g) < 20 ? '' : g < 0 ? 'err' : 'ok', ids:d.grid?.id, title:'Netz'})}
+      ${ksTile('bat', 'Akku', soc == null ? '–' : fmt(soc, 0) + ' %', b == null ? '' : Math.abs(b) < 20 ? 'ruht' : `${b > 0 ? 'lädt' : 'entlädt'} ${fmtW(Math.abs(b))}`,
+        {cls:soc == null ? '' : soc < 20 ? 'err' : 'ok', ids:d.soc?.id, title:'Akku'})}
+      ${ksTile(stale ? 'err' : 'ok', 'Wechselrichter-Verbindung', stale ? (ag ? 'keine neuen Werte ' + ag.text.replace(/^vor /, 'seit ') : 'keine Daten') : 'OK', ag ? 'aktualisiert ' + ag.text : '', {wide:true, cls:stale ? 'err' : 'ok', ic:stale ? 'err' : 'ok'})}
+    </div>
+    <div class="ks-schemabox"${d.pvSrc.length ? ` data-act="en-chart" data-ids="${esc(d.pvSrc.map(e => e.id).join(','))}" data-title="Photovoltaik"` : ''}>${pvSchema(d, g, b)}</div>
+    ${aut != null || eig != null ? `<div class="kt">
+      ${aut != null ? ksTile('home', 'Autarkie', fmt(aut, 0) + ' %', 'Anteil des Verbrauchs ohne Netzbezug', {cls:aut >= 80 ? 'ok' : aut >= 40 ? 'warn' : 'err'}) : ''}
+      ${eig != null ? ksTile('sun', 'Eigenverbrauch', fmt(eig, 0) + ' %', 'Anteil der PV-Leistung, der im Haus bleibt', {cls:'sun'}) : ''}
+    </div>` : ''}`;
+}
 function updateEnergyPanel(d){
   const flow = $('#enFlow'), all = $('#enAll'); if (!flow || !all) return;
   const box = (label, val, sub, src) => {
@@ -2957,12 +3022,7 @@ function updateEnergyPanel(d){
     return `<div${src ? ` data-act="en-chart" data-ids="${esc(src.split(' + ').join(','))}" data-title="${esc(label.replace(/^\S+ /, ''))}"` : ''}><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}${ag ? `<span class="age${ag.stale ? ' stale' : ''}">${ag.stale ? '⚠ keine neuen Werte ' + esc(ag.text.replace(/^vor /, 'seit ')) : 'aktualisiert ' + esc(ag.text)}</span>` : ''}${src ? `<span class="src" title="${esc(src)}">${esc(src)}</span>` : ''}</div>`;
   };
   const g = d.grid && toW(d.grid.st) != null ? toW(d.grid.st) * d.gridSign : null, b = d.bat && toW(d.bat.st) != null ? toW(d.bat.st) * d.batSign : null;
-  const fh = [
-    box('☀️ Photovoltaik', fmtW(d.pv), d.today ? `heute ${fmtState(d.today.st)}` : '', d.pvSrc.map(e => e.id).join(' + ')),
-    box('🏠 Hausverbrauch', d.load ? fmtW(toW(d.load.st)) : '–', '', d.load?.id),
-    box('🔌 Netz', g == null ? '–' : gridText(d.grid, g).replace(/^(\S+) /, '$1<br>'), '', d.grid?.id),
-    box('🔋 Akku', d.soc ? `${fmt(+d.soc.st.state, 0)} %` : '–', b == null ? '' : Math.abs(b) < 20 ? 'ruht' : `${b > 0 ? 'lädt' : 'entlädt'} ${fmtW(Math.abs(b))}`, d.soc?.id),
-  ].join('');
+  const fh = pvDashHtml(d, g, b);
   if (flow.innerHTML !== fh) flow.innerHTML = fh;
   const q = enFilter.trim().toLowerCase();
   const groups = {};
@@ -3379,6 +3439,10 @@ const KS_IC = {
   drop:'<path d="M12 3.5c3 4.3 6 7.4 6 10.8a6 6 0 0 1-12 0c0-3.4 3-6.5 6-10.8z"/>',
   wrench:'<path d="M15.2 3.8a4.6 4.6 0 0 0-4.4 6L3.8 16.8a2 2 0 0 0 3 3l7-7a4.6 4.6 0 0 0 6-4.4l-2.8 2.8-3.4-.6-.6-3.4z"/>',
   pellet:'<path d="M4.5 5h15l-3.2 9.5H7.7z"/><path d="M12 14.5V20M8 20h8"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  home:'<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/>',
+  plug:'<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/>',
+  bat:'<rect x="3.5" y="7" width="15.5" height="10" rx="2"/><path d="M21 10.5v3M6.5 10v4M9.5 10v4"/>',
 };
 const ksIc = (k, cls) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="kt-i ${cls || ''}">${KS_IC[k]}</svg>`;
 function ksTile(icon, label, value, sub, o = {}){
