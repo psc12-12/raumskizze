@@ -111,16 +111,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .rlabel.rl{font-size:11px;padding:2px 7px;border:1.5px solid #0f7c8c}
 .rlabel.rl.off{border-color:#9aa6ab;color:#5f6f76}
 .gear{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));z-index:6;
-  width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;
+  width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;
   box-shadow:0 4px 14px rgba(0,0,0,.18)}
-.gear svg{width:22px;height:22px;stroke:var(--fg);fill:none;stroke-width:1.8}
+.gear svg{width:19px;height:19px;stroke:var(--fg);fill:none;stroke-width:1.8}
 .app:not(.use) .gear{display:none}
-.gear.home{top:calc(64px + env(safe-area-inset-top,0px))}
-.lamp{position:absolute;z-index:6;top:calc(118px + env(safe-area-inset-top,0px));right:calc(max(16px,env(safe-area-inset-right,0px)) + 8px);
-  width:28px;height:28px;border-radius:50%;border:2px solid var(--panel);padding:0;background:#9aa6ab;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.gear.home{top:calc(56px + env(safe-area-inset-top,0px))}
+.lamp{position:absolute;z-index:6;top:calc(102px + env(safe-area-inset-top,0px));right:calc(max(16px,env(safe-area-inset-right,0px)) + 8px);
+  width:22px;height:22px;border-radius:50%;border:2px solid var(--panel);padding:0;background:#9aa6ab;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .app:not(.use) .lamp{display:none}
-.gear.mic{top:calc(160px + env(safe-area-inset-top,0px));font-size:20px;line-height:1}
-.gear.heat{top:calc(212px + env(safe-area-inset-top,0px));font-size:19px;line-height:1;opacity:.75}
+.gear.mic{top:calc(134px + env(safe-area-inset-top,0px));font-size:17px;line-height:1}
+.gear.heat{top:calc(178px + env(safe-area-inset-top,0px));font-size:16px;line-height:1}
 .gear.heat.on{opacity:1;background:linear-gradient(135deg,#dbeafe,#dcfce7 50%,#fde2c8);border-color:#f2a33a}
 .gear.mic.rec{background:#e5483b;border-color:#e5483b;animation:micPulse 1.2s ease-in-out infinite}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,72,59,.55)}50%{box-shadow:0 0 0 12px rgba(229,72,59,0)}}
@@ -293,9 +293,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .vac.pill .vac-more{padding:0 12px}
 /* Raumschilder (Übersicht) */
 .app.use .rlabel.rl.abadge{display:flex;flex-direction:row;align-items:center;gap:6px;background:var(--panel);color:var(--fg);border:1px solid var(--line);
-  border-radius:999px;padding:5px 10px 5px 12px;box-shadow:0 3px 10px rgba(0,0,0,.3);font-size:12px;white-space:nowrap}
+  border-radius:999px;padding:3px 7px 3px 9px;box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:10.5px;white-space:nowrap;gap:4px}
 .app.use .rlabel.rl.abadge .ic{display:none}
-.abadge .an{font-family:var(--f-display);font-weight:700;font-size:13px;color:var(--fg)}
+.abadge .an{font-family:var(--f-display);font-weight:700;font-size:11.5px;color:var(--fg)}
 /* Kamera-Kacheln */
 .camt{overflow:hidden;padding:0;background:#000;border-radius:14px;cursor:pointer}
 .camt img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
@@ -323,7 +323,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .cam-grp{font-family:var(--f-display);font-weight:700;font-size:13px;margin-top:4px}
 .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .cam-ctl .field{gap:4px}
-.abadge .ch{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:var(--bg);font-weight:600;font-variant-numeric:tabular-nums}
+.abadge .ch{display:inline-flex;align-items:center;gap:2px;padding:0 5px;border-radius:999px;background:var(--bg);font-weight:600;font-variant-numeric:tabular-nums}
 .abadge .ch.cold{color:#2f7bd8}.abadge .ch.warm{color:#d9651c}
 .abadge .ch.heat{background:#e8452c;color:#fff}
 .abadge .ch.shut{background:#1f6fff;color:#fff}
@@ -482,15 +482,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .rlabel.rl.sel{background:#0f7c8c!important;color:#fff!important;border-color:#0f7c8c}
 .rl .ic{display:none}
 .app.use .rlabel.rl{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;box-shadow:none}
-.app.use .rl .ic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:#fff;background:#7d8a90;
+.app.use .rl .ic{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:#fff;background:#7d8a90;
   box-shadow:0 0 0 2px rgba(255,255,255,.9),0 3px 8px rgba(0,0,0,.35);transition:background .4s,box-shadow .4s}
-.app.use .rl .ic svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.app.use .rl .ic svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 .app.use .rl.closed .ic{background:#1f6fff;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(45,125,255,.9),0 0 24px 8px rgba(45,125,255,.45)}
 .app.use .rl.open .ic{background:#ff9419;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(255,165,30,.9),0 0 24px 8px rgba(255,150,20,.45)}
 .app.use .rl.moving .ic{animation:rlpulse 1s ease-in-out infinite}
 .app.use .rl.heat .ic{background:#e8452c;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(255,75,40,.9),0 0 24px 8px rgba(255,60,30,.45)}
 .app.use .rl.idle .ic{background:#fff;color:#c2412b}
 .app.use .rl.temp .ic{background:#fff;color:#3a4248}
+.app.use .rl.tok .ic{background:#fff;color:#22a95a}
+.app.use .rl.tcold .ic{background:#2f7bd8;color:#fff}
+.app.use .rl.twarm .ic{background:#e8742c;color:#fff}
 .app.use .rl.vdock .ic{background:#fff;color:#2b3136;border-radius:50%}
 .app.use .rl.vclean .ic{background:#22a95a;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(40,200,110,.9),0 0 24px 8px rgba(40,200,110,.45)}
 .app.use .rl.vret .ic{background:#f0b323;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(245,185,40,.9),0 0 24px 8px rgba(245,185,40,.45)}
@@ -622,6 +625,7 @@ const T = {
   pflanze: {name:'Pflanze',        w:0.5, d:0.5,  color:'#4f8a4c', icon:'<circle cx="20" cy="15" r="10"/><path class="a" d="M20 7v16M13 12l7 4 7-4"/>'},
   lampe:   {name:'Stehlampe',      w:0.4, d:0.4,  color:'#e9d8b4', icon:'<circle cx="20" cy="15" r="9"/><circle class="a" cx="20" cy="15" r="3"/>'},
   kessel:  {name:'Heizkessel',     w:0.6, d:0.6,  color:'#c8442c', icon:'<rect x="12" y="5" width="16" height="21" rx="2"/><path class="a" d="M20 21c-3 0-4-2.2-4-4 0-2.5 2.5-3.5 2.5-6 1.8 1.2 3.5 3.3 3.5 5.5 0 .8-.2 1.6-.6 2.2.9-.3 1.6-1 1.6-2 1 1 1 2.3 1 2.8 0 1-.8 1.5-4 1.5z"/>'},
+  temp:    {name:'Raumtemperatur', w:0.3, d:0.3,  color:'#e8742c', icon:'<path d="M17 18V6a3 3 0 0 1 6 0v12a5 5 0 1 1-6 0z"/><circle class="a" cx="20" cy="22" r="2.2"/><path class="a" d="M20 20V10"/>'},
   feuchte: {name:'Luftfeuchte',    w:0.3, d:0.3,  color:'#2f7bd8', icon:'<path d="M20 4c4 6 8 10 8 15a8 8 0 0 1-16 0c0-5 4-9 8-15z"/><path class="a" d="M16 19a4 4 0 0 0 4 4"/>'},
   melder:  {name:'Melder',         w:0.3, d:0.3,  color:'#f1f1ee', icon:'<circle cx="20" cy="15" r="10"/><circle class="a" cx="20" cy="15" r="3"/><path class="a" d="M14 9l12 12"/>'},
   label:   {name:'Beschriftung',   w:0.6, d:0.3,  color:'#ffffff', icon:'<path d="M8 22V8h24v14z"/><path class="a" d="M13 13h14M13 17h9"/>'},
@@ -668,7 +672,7 @@ function save(){
   catch(e){ if(!saveWarned){ toast('Speicher voll: große Bilder werden nicht dauerhaft gespeichert.'); saveWarned = true; } }
 }
 let state = load() || sample();
-const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label','kessel','feuchte'];
+const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label','kessel','feuchte','temp'];
 state.items = state.items.filter(i => PIN_TYPES.includes(i.type));
 function migrateKessel(items){ for (const i of items || []) if (i.type === 'heizung' && /hdg.*kesseltemperatur/i.test(i.entity || '')){ i.type = 'kessel'; i.color = '#c8442c'; } }
 migrateKessel(state.items); for (const d of Object.values(state.floorsData || {})) migrateKessel(d.items);
@@ -816,6 +820,7 @@ const BUILD = {
     sh.geometry = new THREE.CylinderGeometry(0.12,0.22,0.3,28,1,true); g.add(sh);
     const pl = new THREE.PointLight(0xffd9a0, 1.2, 4, 2); pl.position.set(0,1.5,0); g.add(pl); },
   kessel(g,it){ g.add(box(0.6,1.4,0.6,mat('#e9e6df'),0,0.7,0)); g.add(box(0.5,0.25,0.02,mat(it.color),0,1.1,0.31)); },
+  temp(g,it){ g.add(cyl(0.1,0.1,0.05,mat('#f1f1ee'),0,0.03,0,20)); g.add(cyl(0.04,0.04,0.02,mat(it.color),0,0.065,0,12)); },
   feuchte(g,it){ g.add(cyl(0.1,0.1,0.05,mat('#f1f1ee'),0,0.03,0,20)); g.add(cyl(0.04,0.04,0.02,mat(it.color),0,0.065,0,12)); },
   melder(g,it){ g.add(cyl(0.13,0.13,0.05,mat(it.color),0,0.03,0,24)); g.add(cyl(0.04,0.04,0.02,mat('#d63b2f'),0,0.065,0,12)); },
   label(g,it){ g.add(box(0.5,0.02,0.18,mat('#2b3136'),0,0.01,0)); },
@@ -1170,8 +1175,9 @@ function select(s){ invalidate();
   if (sel?.kind === 'camera' && !(s?.kind === 'camera' && s.slot === sel.slot)) stopLive();
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'kessel') s = {kind:'kessel', id:s.id};
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'feuchte') s = {kind:'feuchte', id:s.id};
+  if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'temp') s = {kind:'temp', id:s.id};
   // Diagramm-Rückseite nur innerhalb desselben Felds behalten
-  if (!(s && sel && s.kind === sel.kind && (['energy', 'kessel', 'feuchte'].includes(s.kind) || (s.kind === 'item' && s.id === sel.id)))) enChart = null;
+  if (!(s && sel && s.kind === sel.kind && (['energy', 'kessel', 'feuchte', 'temp'].includes(s.kind) || (s.kind === 'item' && s.id === sel.id)))) enChart = null;
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -1328,6 +1334,9 @@ function renderInspector(){
     } else if (it.type === 'feuchte'){
       const list = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('sensor.') && (x.attributes.device_class === 'humidity' || (String(x.attributes.unit_of_measurement) === '%' && /feucht|humid/i.test(x.entity_id + (x.attributes.friendly_name || ''))))).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
       html += `<div class="field"><label class="lbl" for="feuchteEnt">Feuchtesensor</label><select id="feuchteEnt"><option value="">– nicht zugeordnet –</option>${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === it.entity ? ' selected' : ''}>${esc(x.attributes.friendly_name || x.entity_id)} · ${esc(fmtState(x))}</option>`).join('')}</select></div>`;
+    } else if (it.type === 'temp'){
+      const list = HASS ? Object.values(HASS.states).filter(isTempSensor).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
+      html += `<div class="field"><label class="lbl" for="tempEnt">Temperatursensor</label><select id="tempEnt"><option value="">– nicht zugeordnet –</option>${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === it.entity ? ' selected' : ''}>${esc(x.attributes.friendly_name || x.entity_id)} · ${esc(fmtState(x))}</option>`).join('')}</select></div>`;
     } else if (it.type === 'melder'){
       const list = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('binary_sensor.')).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
       html += `<div class="field"><label class="lbl" for="melderEnt">Sensor (Rauch, Fenster, Tür, Wasser …)</label><select id="melderEnt"><option value="">– nicht zugeordnet –</option>${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === it.entity ? ' selected' : ''}>${esc(x.attributes.friendly_name || x.entity_id)} (${esc(x.entity_id)})</option>`).join('')}</select></div>`;
@@ -1387,6 +1396,8 @@ function renderInspector(){
     html = wxPanelHtml();
   } else if (sel.kind === 'feuchte'){
     html = feuchtePanelHtml(findItem(sel.id));
+  } else if (sel.kind === 'temp'){
+    html = tempPanelHtml(findItem(sel.id));
   } else if (sel.kind === 'kessel'){
     html = kesselPanelHtml(findItem(sel.id));
   } else if (sel.kind === 'energy'){
@@ -1418,7 +1429,7 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'wxpanel', 'assist', 'fbh'].includes(sel.kind));
+  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'temp', 'wxpanel', 'assist', 'fbh'].includes(sel.kind));
   insp.classList.toggle('ksdark', sel.kind === 'kessel' || sel.kind === 'energy');
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
@@ -1557,6 +1568,7 @@ insp.addEventListener('input', e => {
 let rolloSliding = false;
 insp.addEventListener('change', e => {
   if (e.target.id === 'vacFan'){ vacCmd('set_fan_speed', {fan_speed:e.target.value}); toast(`Saugstärke: ${e.target.value}`); return; }
+  if (e.target.id === 'tempEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'feuchteEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'melderEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'saugEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
@@ -1917,7 +1929,7 @@ $('#filePic').onchange = async e => {
 /* ---------- Katalog ---------- */
 const catalog = $('#catalog');
 catalog.innerHTML = Object.entries(T).filter(([k]) => PIN_TYPES.includes(k)).map(([k,t]) => `<button type="button" class="cat" data-type="${k}">
-  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : k==='sauger' ? 'Ladestation' : k==='melder' ? 'Rauch, Fenster …' : k==='feuchte' ? 'Feuchtesensor' : k==='label' ? 'Raumname' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
+  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : k==='sauger' ? 'Ladestation' : k==='melder' ? 'Rauch, Fenster …' : k==='feuchte' ? 'Feuchtesensor' : k==='temp' ? 'Temperaturfühler' : k==='label' ? 'Raumname' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
 catalog.addEventListener('click', e => {
   const b = e.target.closest('.cat'); if (!b) return;
   const type = b.dataset.type;
@@ -2022,6 +2034,7 @@ function roomTemps(){
     let t = null;
     if (it.type === 'heizung' && it.entity){ const h = heatInfo(it); if (h && !h.stale) t = h.cur; }
     else if (it.type === 'feuchte' && it.entity){ const ts = feuchteTemp(it.entity); t = ts && ts.state !== 'unavailable' ? numOr(ts.state) : null; }
+    else if (it.type === 'temp'){ const ti = tempInfo(it); t = ti.stale ? null : ti.t; }
     if (t == null || t < 0 || t > 40) continue;
     const a = itemAreaGuess(it), k = a?.id || 'it_' + it.id;
     const r = g.get(k) || {name:a?.name || '', ts:[], pts:[]}; r.ts.push(t); r.pts.push([it.x, it.z]); g.set(k, r);
@@ -3659,6 +3672,49 @@ setInterval(() => {
   const h = feuchteBody(it); if ($('#fhBody').innerHTML !== h) $('#fhBody').innerHTML = h;
 }, 3000);
 
+/* ---------- Raumtemperatur (Temperaturfühler) ---------- */
+function devHumSensor(id){
+  const ents = HASS?.entities || {}, dev = ents[id]?.device_id;
+  const byDev = dev ? Object.keys(ents).map(k => HASS.states[k]).find(x => x && x.entity_id.startsWith('sensor.') && ents[x.entity_id]?.device_id === dev && x.attributes.device_class === 'humidity' && numOr(x.state) != null) : null;
+  if (byDev) return byDev;
+  const guess = [id.replace(/temperatur(e)?/i, 'luftfeuchtigkeit'), id.replace(/temperatur(e)?/i, 'humidity'), id.replace(/temperatur(e)?/i, 'feuchtigkeit')];
+  return guess.filter(g => g !== id).map(g => HASS?.states[g]).find(x => x && numOr(x.state) != null) || null;
+}
+function tempInfo(it){
+  const st = HASS && it.entity ? HASS.states[it.entity] : null;
+  if (!st || st.state === 'unavailable') return {cls:'off', t:null, text:it.entity ? 'offline' : 'nicht zugeordnet'};
+  const t = numOr(st.state); if (t == null) return {cls:'off', t:null, text:'kein Wert'};
+  const ag = ageInfo([it.entity]), ls = lastSeen(st), stale = ls ? Date.now() - ls > 6 * 3600e3 : false;
+  const unit = st.attributes.unit_of_measurement || '°C';
+  const [cls, rating] = t < 18 ? ['tcold', 'kühl'] : t <= 23.5 ? ['tok', 'angenehm'] : ['twarm', 'warm'];
+  const hs = devHumSensor(it.entity);
+  return {cls, t, stale, ag, rating, unit, hum:hs ? numOr(hs.state) : null, humId:hs?.entity_id, name:st.attributes.friendly_name || it.entity, text:`${fmt(t, 1)} ${unit}`};
+}
+function tempBody(it){
+  const f = tempInfo(it);
+  if (f.t == null) return `<p class="note">${esc(f.text)}</p>`;
+  const tip = f.cls === 'tcold' ? 'Unter 18 °C wird es ungemütlich; in Wohnräumen sind 20–22 °C üblich.' : f.cls === 'twarm' ? 'Recht warm. Jedes Grad weniger spart etwa 6 % Heizenergie.' : 'Wohlfühlbereich (18–23 °C).';
+  return `<div class="temps">
+      <div data-act="en-chart" data-ids="${esc(it.entity)}" data-title="Raumtemperatur" style="cursor:pointer"><span class="lbl">Temperatur</span><b>${esc(f.text)}</b></div>
+      ${f.humId ? `<div data-act="en-chart" data-ids="${esc(f.humId)}" data-title="Luftfeuchte" style="cursor:pointer"><span class="lbl">Luftfeuchte</span><b>${f.hum == null ? '–' : fmt(f.hum, 0) + ' %'}</b></div>` : ''}</div>
+    <p><b>${esc(f.rating[0].toUpperCase() + f.rating.slice(1))}</b>${f.ag ? ` · aktualisiert ${esc(f.ag.text)}` : ''}</p>
+    ${f.stale ? '<p class="note">⚠ Der Fühler meldet seit Stunden keinen neuen Wert – Batterie prüfen.</p>' : ''}
+    <p class="note">${esc(tip)}</p>
+    <p class="note">Tippe auf einen Wert, um seinen Verlauf zu sehen.</p>`;
+}
+function tempPanelHtml(it){
+  if (!it) return '';
+  const f = tempInfo(it);
+  return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
+    <div class="face front"><div class="ih"><h2>🌡️ ${esc(f.name || 'Raumtemperatur')}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="tpBody">${tempBody(it)}</div></div>
+    <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div></div>`;
+}
+setInterval(() => {
+  if (sel?.kind !== 'temp' || enChart || !$('#tpBody')) return;
+  const it = findItem(sel.id); if (!it) return;
+  const h = tempBody(it); if ($('#tpBody').innerHTML !== h) $('#tpBody').innerHTML = h;
+}, 3000);
+
 /* ---------- Etagen: UG / EG ---------- */
 const STOREYS = ['ug', 'eg'];
 const FLOOR_KEYS = ['plan', 'items', 'rooms', 'vacuum'];
@@ -3751,7 +3807,7 @@ function usedEntities(){
   const allItems = [...state.items.map(i => [i, (state.floor || 'eg').toUpperCase()]), ...Object.entries(state.floorsData || {}).flatMap(([f, d]) => (d.items || []).map(i => [i, f.toUpperCase()]))];
   for (const [it, fl] of allItems){
     if (!it.entity) continue;
-    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'feuchte' ? 'Luftfeuchte' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
+    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'feuchte' ? 'Luftfeuchte' : it.type === 'temp' ? 'Raumtemperatur' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
   }
   for (const d of Object.values(state.floorsData || {})) if (d.vacuum) add(d.vacuum, 'Staubsauger');
   for (const id of state.healthExtra || []) add(id, 'Zusätzlich überwacht');
@@ -4502,7 +4558,7 @@ setInterval(() => refreshWaste(false), 60e3);
 setTimeout(() => refreshWaste(true), 1500);
 
 // Überlappende Symbole auseinanderschieben (nur Bildschirmposition, der Lichtschein bleibt am echten Ort)
-function spreadLabels(list){
+function spreadLabels(list, W, H){
   const v = list.filter(q => q.vis && !q.fixed);
   for (const q of v){ q.w = (q.el.offsetWidth || 50) + 4; q.h = (q.el.offsetHeight || 50) + 4; q.x0 = q.x; q.y0 = q.y; }
   for (let iter = 0; iter < 8; iter++){
@@ -4519,6 +4575,8 @@ function spreadLabels(list){
     }
     if (!moved) break;
   }
+  // nicht über den Bildrand hinausschieben (sonst „…nzimmer“)
+  if (W) for (const q of v){ q.x = Math.max(q.w / 2 + 2, Math.min(W - q.w / 2 - 2, q.x)); q.y = Math.max(q.h / 2 + 2, Math.min(H - q.h / 2 - 2, q.y)); }
 }
 // Bereich (Raum) eines Geräts aus Home Assistant
 function itemArea(it){
@@ -4619,6 +4677,19 @@ function updateRollos(){
       updateGlow(it, useMode && fi.cls === 'fwet' ? 0x2f7bd8 : null);
       tmpV.set(it.x, 0.1, it.z).project(cam());
       el.setAttribute('aria-label', `Luftfeuchte ${fi.text}${fi.rating ? ', ' + fi.rating : ''}`);
+      placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+      continue;
+    }
+    if (it.type === 'temp'){
+      const ti = tempInfo(it);
+      if (!el._t){ el._t = 1; el.querySelector('.ic').innerHTML = '<svg viewBox="0 0 24 24"><path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><circle cx="12" cy="17.5" r="1.6" fill="currentColor"/><path d="M12 16V8.5"/></svg>'; }
+      const txt = useMode ? ti.text : `${ti.name || 'Raumtemperatur'} · ${ti.text}`;
+      if (el.lastChild.textContent !== txt) el.lastChild.textContent = txt;
+      for (const c of ['tcold', 'tok', 'twarm']) el.classList.toggle(c, c === ti.cls);
+      el.classList.toggle('off', ti.cls === 'off' || ti.stale);
+      el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
+      tmpV.set(it.x, 0.1, it.z).project(cam());
+      el.setAttribute('aria-label', `Raumtemperatur ${ti.text}`);
       placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
       continue;
     }
@@ -4761,7 +4832,8 @@ function updateRollos(){
       labelsEl.appendChild(el); rolloLabels.set(key, el); }
     el._c = [cx, cz];
     const heats = gr.items.filter(i => i.type === 'heizung').map(heatInfo).filter(Boolean);
-    const temps = heats.map(x => x.cur).filter(v => v != null);
+    const fts = gr.items.filter(i => i.type === 'temp').map(tempInfo).filter(x => x.t != null && !x.stale).map(x => x.t);
+    const temps = fts.length ? fts : heats.map(x => x.cur).filter(v => v != null);
     const heating = heats.some(x => x.action === 'heating');
     const rol = gr.items.filter(i => i.type === 'rollo' || i.type === 'bild').filter(i => coverObj(i));
     const open = rol.filter(i => rolloPos(i) > 0).length, moving = rol.some(i => ['opening','closing'].includes(coverObj(i).state));
@@ -4775,7 +4847,7 @@ function updateRollos(){
     tmpV.set(cx, 0.1, cz).project(cam());
     placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
   }
-  if (useMode) spreadLabels(placed);
+  if (useMode) spreadLabels(placed, w, h);
   for (const q of placed){
     q.el.style.display = q.vis ? '' : 'none';
     q.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px) translate(-50%,-50%)`;
