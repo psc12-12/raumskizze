@@ -3490,6 +3490,7 @@ const ksCap = x => { x = String(x || ''); return x ? x[0].toUpperCase() + x.slic
 // Puffertemperatur → Farbe: blau (kalt) über violett zu rot (heiß)
 function pufCol(t){ if (t == null) return '#5b6470'; const k = Math.max(0, Math.min(1, (t - 35) / 27)); return `hsl(${Math.round(225 + 135 * k) % 360}, ${70 + 8 * k}%, ${50 - 4 * k}%)`; }
 // Anlagenschema als SVG: Pelletlager → Kessel → Puffer → Heizkreise
+const KS_IMG = 'data:image/webp;base64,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';
 function ksSchema(it, ki, pi, pe){
   const HOT = '#e5392b', COLD = '#2f6fe0';
   const kt = ki.temp, rl = ksNum(it, 'kessel_rucklauftemperatur_ist'), ab = ksNum(it, 'kessel_abgastemperatur_ist'), at = ksNum(it, 'aussentemperatur');
@@ -3499,32 +3500,19 @@ function ksSchema(it, ki, pi, pe){
   const pipe = (d, col, flow) => `<path d="${d}" stroke="${col}" class="kp"/>${flow ? `<path d="${d}" class="kp-f"/>` : ''}`;
   const pump = (x, y, on) => `<g class="kpu${on ? ' on' : ''}" transform="translate(${x},${y})"><circle r="6.5"/><path d="M-3.2-2.4h6.4L0 3.2z"/></g>`;
   const mix = (x, y) => `<path class="kmx" d="M${x - 6} ${y - 5.5}L${x + 6} ${y + 5.5}V${y - 5.5}L${x - 6} ${y + 5.5}z"/>`;
-  // Pelletlager
-  const cap = +state.pelletCap || Math.max(10000, Math.ceil((pe.lager || 0) / 1000) * 1000), frac = pe.lager == null ? 0 : Math.max(0, Math.min(1, pe.lager / cap));
-  const fy = 150 - frac * 100;
-  const silo = `<defs><clipPath id="ksSilo"><path d="M8 50H64V120L42 150H30L8 120z"/></clipPath>
-      <pattern id="ksPel" width="5" height="4" patternUnits="userSpaceOnUse"><rect width="5" height="4" fill="#c99659"/><ellipse cx="2.5" cy="2" rx="1.6" ry="1" fill="#a87a43"/></pattern></defs>
-    <path d="M8 50H64V120L42 150H30L8 120z" class="ksilo"/>
-    <rect x="0" y="${fy.toFixed(1)}" width="80" height="${(150 - fy).toFixed(1)}" fill="url(#ksPel)" clip-path="url(#ksSilo)"/>
-    <rect x="5" y="44" width="62" height="7" rx="2" class="ksilo-rim"/>
-    <path d="M14 136v22M58 136v22M12 152h48" class="kleg"/>
-    <path d="M36 150c0 18 24 24 50 22" class="kaug"/>
-    ${pe.lager != null ? `<text x="36" y="92" text-anchor="middle" class="kbig">${esc(fmt(pe.lager, 0))} kg</text>${state.pelletCap ? `<text x="36" y="104" text-anchor="middle" class="ksm">${fmt(frac * 100, 0)} %</text>` : ''}` : ''}
-    <text x="36" y="196" text-anchor="middle" class="kcap">PELLETS</text>`;
-  // Kessel
-  const fire = ki.burning ? `<ellipse cx="109" cy="133" rx="8" ry="6" class="kfl"/><ellipse cx="109" cy="134" rx="4" ry="3" fill="#ffe28a"/>` : '';
-  const kessel = `<path d="M112 46V22h26" class="kchim"/>
-    <rect x="82" y="46" width="54" height="138" rx="4" class="kbody"/><rect x="82" y="46" width="54" height="10" rx="3" fill="#cf2e25"/>
-    <rect x="89" y="64" width="40" height="24" rx="3" fill="#0b1310"/><text x="109" y="78" text-anchor="middle" class="kdisp">${kt == null ? '–' : fmt(kt, 0) + '°C'}</text>
-    <text x="109" y="85" text-anchor="middle" class="kdisp2">${esc((ki.phase || ki.status || '').toUpperCase().slice(0, 14))}</text>
-    <rect x="96" y="120" width="26" height="24" rx="3" fill="#101214" stroke="#555b63"/>${fire}
-    <rect x="94" y="156" width="30" height="5" rx="2" fill="#2b2f35"/>
-    <text x="109" y="196" text-anchor="middle" class="kcap">KESSEL</text>
-    ${ab != null ? chip(92, 16, `Abgas ${fmt(ab, 0)} °C`, ab > 100 ? 'hot' : 'dark') : ''}${at != null ? chip(176, 16, `außen ${t1(at)}`, 'cold') : ''}`;
+  // Pelletkessel als Foto (HDG), Werte darübergelegt
+  const cap = +state.pelletCap || Math.max(10000, Math.ceil((pe.lager || 0) / 1000) * 1000), frac = pe.lager == null ? null : Math.max(0, Math.min(1, pe.lager / cap));
+  const fire = ki.burning ? `<ellipse cx="87" cy="166" rx="16" ry="7" class="kfl" opacity=".85"/><ellipse cx="87" cy="167" rx="7" ry="3" fill="#ffe28a"/>` : '';
+  const kessel = `<image href="${KS_IMG}" x="6" y="20" width="112" height="166" preserveAspectRatio="none"/>${fire}
+    ${pe.lager != null ? `${chip(31, 96, fmt(pe.lager, 0) + ' kg', 'glass')}${state.pelletCap ? `<text x="31" y="114" text-anchor="middle" class="ksm">${fmt(frac * 100, 0)} %</text>` : ''}` : ''}
+    <rect x="66" y="118" width="42" height="27" rx="3" fill="#0b1310" opacity=".92"/><text x="87" y="132" text-anchor="middle" class="kdisp">${kt == null ? '–' : fmt(kt, 0) + '°C'}</text>
+    <text x="87" y="140" text-anchor="middle" class="kdisp2">${esc((ki.phase || ki.status || '').toUpperCase().slice(0, 14))}</text>
+    <text x="31" y="196" text-anchor="middle" class="kcap">PELLETS</text><text x="87" y="196" text-anchor="middle" class="kcap">KESSEL</text>
+    ${ab != null ? chip(92, 62, `Abgas ${fmt(ab, 0)} °C`, ab > 100 ? 'hot' : 'dark') : ''}${at != null ? chip(176, 16, `außen ${t1(at)}`, 'cold') : ''}`;
   // Kesselkreis
   const kflow = ki.burning;
-  const kkreis = pipe('M136 70H200', HOT, kflow) + pipe('M200 174H136', COLD, kflow) + pump(160, 174, kflow)
-    + chip(168, 58, t1(kt), 'hot') + (rl != null ? chip(168, 160, 'RL ' + t1(rl), 'cold') : '');
+  const kkreis = pipe('M118 88H200', HOT, kflow) + pipe('M200 176H118', COLD, kflow) + pump(160, 176, kflow)
+    + chip(160, 76, t1(kt), 'hot') + (rl != null ? chip(160, 162, 'RL ' + t1(rl), 'cold') : '');
   // Puffer
   const g = `<linearGradient id="ksPuf" x1="0" y1="0" x2="0" y2="1"><stop offset=".12" stop-color="${pufCol(pi.o)}"/><stop offset=".5" stop-color="${pufCol(pi.m)}"/><stop offset=".88" stop-color="${pufCol(pi.u)}"/></linearGradient>`;
   const tc = (y, v, lab) => v == null ? '' : `${chip(225, y, t1(v), 'glass')}<text x="225" y="${y + 15}" text-anchor="middle" class="ktiny">${lab}</text>`;
@@ -3546,7 +3534,7 @@ function ksSchema(it, ki, pi, pe){
   const hks = hkc(1, 52, 'rad') + hkc(2, 122, 'floor');
   const ret = hks ? pipe('M356 182H250', COLD, ksOn(ks(it, 'hk1_pumpe_status')?.state) || ksOn(ks(it, 'hk2_pumpe_status')?.state)) : '';
   return `<svg class="ks-schema" viewBox="0 0 362 202" role="img" aria-label="Anlagenschema: Kessel ${t1(kt)}, Puffer oben ${t1(pi.o)}, unten ${t1(pi.u)}">
-    ${silo}${kkreis}${ret}${hks}${puffer}${kessel}</svg>`;
+    ${kkreis}${ret}${hks}${puffer}${kessel}</svg>`;
 }
 function kesselBody(it){
   const ki = kesselInfo(it), p = kesselPrefix(it);
