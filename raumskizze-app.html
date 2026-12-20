@@ -402,6 +402,35 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .ks-schema .krad rect{fill:#dfe4ea;stroke:#9aa3ad;stroke-width:.6}.ks-schema .kfloor{fill:none;stroke:#e5392b;stroke-width:2.2;stroke-linecap:round}
 @media (prefers-reduced-motion:reduce){.ks-schema .kp-f,.ks-schema .kfl{animation:none}}
 #insp.ksdark .ks-grid div{background:#1f242b;border-color:#2f363f}
+/* Wetter im Dark-Style */
+.wx2-hero{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:14px 14px 12px;border-radius:18px;border:1px solid #2f363f;
+  background:radial-gradient(130% 120% at 0% 0%,#2b3a4f,#161a20 70%);margin-bottom:10px}
+.wx2-hero.day{background:radial-gradient(130% 120% at 0% 0%,#2d5a86,#172231 70%)}
+.wx2-hero.rain{background:radial-gradient(130% 120% at 0% 0%,#334155,#151a21 70%)}
+.wx2-hero .em{font-size:50px;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
+.wx2-hero .t{font-family:var(--f-display);font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:#fff}
+.wx2-hero .c{font-size:13px;color:#c7d0da;margin-top:4px}
+.wx2-hero .hl{text-align:right;font-size:13px;color:#c7d0da;font-variant-numeric:tabular-nums;line-height:1.6}.wx2-hero .hl b{color:#fff}
+.wx2-now{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:#e6edf5;background:rgba(255,255,255,.07);border-radius:10px;padding:7px 10px}
+.wx2-now.rain{background:rgba(59,130,246,.22)}
+.wx2-box{background:radial-gradient(120% 90% at 50% 0%,#252b33,#14171b);border:1px solid #2f363f;border-radius:16px;padding:10px 8px 6px;margin-top:10px}
+.wx2-box h3{margin:0 4px 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8a94a0;font-weight:600;display:flex;justify-content:space-between}
+.wx2-box h3 span{letter-spacing:0;text-transform:none;font-weight:500}
+.wx2-box svg{display:block;width:100%;height:auto}
+.wx2-box svg text{font-family:var(--f-body)}
+.wx2-days{display:flex;flex-direction:column}
+.wx2-days .r{display:grid;grid-template-columns:44px 30px 40px 30px 1fr 30px;align-items:center;gap:6px;padding:7px 4px;border-top:1px solid #262c34;font-variant-numeric:tabular-nums;font-size:14px}
+.wx2-days .r:first-child{border-top:0}
+.wx2-days .d{font-weight:600;color:#e9edf1}.wx2-days .em{font-size:20px;text-align:center}.wx2-days .pp{font-size:11px;color:#60a5fa;text-align:center}
+.wx2-days .lo{color:#8a94a0;text-align:right}.wx2-days .hi{color:#fff;font-weight:600}
+.wx2-days .rng{position:relative;height:6px;border-radius:3px;background:#2a3038}
+.wx2-days .rng i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#60a5fa,#facc15,#fb923c)}
+.wx2-days .rng b{position:absolute;top:-2px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#fff;border:2px solid #14171b}
+#insp.ksdark .wp-hint{background:#1f242b;border-color:#2f363f;color:var(--fg)}
+#insp.ksdark .wp-hint.warn{background:#3a2f12;border-color:#a16207}#insp.ksdark .wp-hint.alert{background:#3b1514;border-color:#b91c1c;color:#fecaca}
+#insp.ksdark .wp-hint + .wp-hint,#insp.ksdark .wx2-hero + .wp-hint{margin-top:6px}
+.kt-t .kt-i.rot{transition:transform .6s}
+#insp.ksdark .wp-src{margin-top:10px}
 #insp.ksdark .ks-more{margin-top:2px}
 .pv{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;text-align:left;color:var(--fg);font:inherit;cursor:pointer;--pd:0s;--pg:0}
 .pv svg{width:54px;height:44px;flex:none;overflow:visible}
@@ -1177,7 +1206,7 @@ function select(s){ invalidate();
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'feuchte') s = {kind:'feuchte', id:s.id};
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'temp') s = {kind:'temp', id:s.id};
   // Diagramm-Rückseite nur innerhalb desselben Felds behalten
-  if (!(s && sel && s.kind === sel.kind && (['energy', 'kessel', 'feuchte', 'temp'].includes(s.kind) || (s.kind === 'item' && s.id === sel.id)))) enChart = null;
+  if (!(s && sel && s.kind === sel.kind && (['energy', 'kessel', 'feuchte', 'temp', 'wxpanel'].includes(s.kind) || (s.kind === 'item' && s.id === sel.id)))) enChart = null;
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -1430,7 +1459,7 @@ function renderInspector(){
   }
   insp.innerHTML = html; insp.hidden = false;
   insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'temp', 'wxpanel', 'assist', 'fbh'].includes(sel.kind));
-  insp.classList.toggle('ksdark', sel.kind === 'kessel' || sel.kind === 'energy');
+  insp.classList.toggle('ksdark', ['kessel', 'energy', 'wxpanel'].includes(sel.kind));
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -1456,7 +1485,7 @@ insp.addEventListener('click', e => {
     else openChart([it.entity], title);
     return;
   }
-  if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title, b.dataset.multi ? {multi:true, labels:b.dataset.multi.split(',')} : undefined); return; }
+  if (act === 'en-chart'){ openChart(b.dataset.ids.split(','), b.dataset.title, b.dataset.multi ? {multi:true, labels:b.dataset.multi.split(',')} : b.dataset.attr ? {attr:b.dataset.attr, unit:b.dataset.unit} : undefined); return; }
   if (act === 'en-src'){ enChart = {settings:true}; $('#enBack').innerHTML = sourcesHtml(); insp.scrollTop = 0; requestAnimationFrame(() => $('#enFlip').classList.add('flipped')); return; }
   if (act === 'en-src-reset'){ delete state.energy; save(); renderPv(); $('#enBack').innerHTML = sourcesHtml(); toast('Alle Quellen wieder automatisch.'); return; }
   if (act === 'en-back'){ enChart = null; $('#enFlip')?.classList.remove('flipped'); insp.scrollTop = 0; return; }
@@ -2260,26 +2289,160 @@ function renderWxHint(){
   el.className = 'wxh' + (top ? ' ' + top.lvl : '');
   $('#tbWx').setAttribute('aria-label', `Wetter öffnen${top ? '. Hinweis: ' + top.short : ''}`);
 }
+// Luftdruck-Tendenz der letzten 3 Stunden (alle 15 min neu)
+let wxPT = {at:0, d:null, id:''};
+async function wxPressTrend(ws){
+  if (!ws || !HASS?.connection || (Date.now() - wxPT.at < 15 * 60e3 && wxPT.id === ws.entity_id)) return;
+  wxPT = {at:Date.now(), d:wxPT.d, id:ws.entity_id};
+  try { const h = await fetchAttrHistory(ws.entity_id, 3.2, 'pressure'); const v = h.series[0].map(x => numOr(x.s)).filter(x => x != null);
+    wxPT.d = v.length > 1 ? v[v.length - 1] - v[0] : null; } catch(e){ wxPT.d = null; }
+}
+function moonInfo(d = new Date()){
+  const P = 29.530588853, age = (((d - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % P + P) % P, k = age / P;
+  const names = ['Neumond', 'Zunehmende Sichel', 'Erstes Viertel', 'Zunehmender Mond', 'Vollmond', 'Abnehmender Mond', 'Letztes Viertel', 'Abnehmende Sichel'];
+  const ill = (1 - Math.cos(2 * Math.PI * k)) / 2;
+  const toFull = ((P / 2 - age) % P + P) % P;
+  return {age, k, ill, name:names[Math.round(k * 8) % 8], toFull:Math.round(toFull)};
+}
+function moonSvg(cx, cy, r, m){
+  const wax = m.k < .5, rx = (r * Math.abs(Math.cos(2 * Math.PI * m.k))).toFixed(2), gib = m.ill > .5;
+  const s1 = wax ? 1 : 0, s2 = wax ? (gib ? 1 : 0) : (gib ? 0 : 1);
+  const lit = m.ill < .02 ? '' : m.ill > .98 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f4efd9"/>` : `<path d="M${cx} ${cy - r}A${r} ${r} 0 0 ${s1} ${cx} ${cy + r}A${rx} ${r} 0 0 ${s2} ${cx} ${cy - r}z" fill="#f4efd9"/>`;
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#2b313a" stroke="#4b5563" stroke-width=".6"/>${lit}`;
+}
+function sunBox(){
+  const a = HASS?.states['sun.sun']?.attributes; if (!a?.next_rising || !a?.next_setting) return '';
+  const now = Date.now(), nr = Date.parse(a.next_rising), ns = Date.parse(a.next_setting), day = ns < nr;
+  const rise = day ? nr - 864e5 : nr, set = day ? ns : ns + (ns < nr ? 864e5 : 0);
+  const len = set - rise, k = day ? Math.max(0, Math.min(1, (now - rise) / len)) : null;
+  const hm = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}), dur = ms => `${Math.floor(ms / 36e5)} h ${String(Math.round(ms / 6e4) % 60).padStart(2, '0')} min`;
+  const X0 = 22, X1 = 218, Y = 78, R = (X1 - X0) / 2, CX = (X0 + X1) / 2;
+  const pt = q => [CX - R * Math.cos(Math.PI * q), Y - R * 0.62 * Math.sin(Math.PI * q)];
+  const arc = Array.from({length:41}, (_, i) => pt(i / 40).map(v => v.toFixed(1)).join(',')).join(' ');
+  const done = k == null ? '' : Array.from({length:Math.max(2, Math.round(k * 40) + 1)}, (_, i) => pt(i / 40 * (k * 40) / Math.max(1, Math.round(k * 40)) ).map(v => v.toFixed(1)).join(',')).join(' ');
+  const sp = k == null ? null : pt(k), m = moonInfo();
+  return `<div class="wx2-box"><h3>Sonne &amp; Mond <span>${day ? `noch ${dur(set - now)} hell` : `Tageslänge ${dur(len)}`}</span></h3>
+    <svg viewBox="0 0 340 106" role="img" aria-label="Sonnenaufgang ${hm(rise)}, Sonnenuntergang ${hm(set)}, ${m.name}">
+      <defs><linearGradient id="wxSunG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#facc15" stop-opacity=".35"/><stop offset="1" stop-color="#facc15" stop-opacity="0"/></linearGradient></defs>
+      <path d="M8 ${Y}H232" stroke="#3a414b" stroke-width="1"/>
+      <polyline points="${arc}" fill="none" stroke="#4b5563" stroke-width="1.4" stroke-dasharray="3 4"/>
+      ${done ? `<polygon points="${X0},${Y} ${done} ${sp[0].toFixed(1)},${Y}" fill="url(#wxSunG)"/><polyline points="${done}" fill="none" stroke="#facc15" stroke-width="2"/>` : ''}
+      ${sp ? `<circle cx="${sp[0].toFixed(1)}" cy="${sp[1].toFixed(1)}" r="7" fill="#facc15" style="filter:drop-shadow(0 0 6px #facc15)"/>` : ''}
+      <text x="${X0}" y="${Y + 15}" text-anchor="middle" font-size="10" fill="#e9edf1" font-weight="700">${hm(rise)}</text><text x="${X0}" y="${Y + 25}" text-anchor="middle" font-size="7" fill="#8a94a0">AUFGANG</text>
+      <text x="${X1}" y="${Y + 15}" text-anchor="middle" font-size="10" fill="#e9edf1" font-weight="700">${hm(set)}</text><text x="${X1}" y="${Y + 25}" text-anchor="middle" font-size="7" fill="#8a94a0">UNTERGANG</text>
+      <text x="${CX}" y="${Y + 15}" text-anchor="middle" font-size="8.5" fill="#c3cad3">${dur(len)}</text>
+      <path d="M250 10V96" stroke="#2c323a"/>
+      ${moonSvg(295, 38, 20, m)}
+      <text x="295" y="76" text-anchor="middle" font-size="9" fill="#e9edf1" font-weight="700">${m.name}</text>
+      <text x="295" y="88" text-anchor="middle" font-size="7.5" fill="#8a94a0">${fmt(m.ill * 100, 0)} % beleuchtet</text>${m.toFull > 0 && m.toFull < 15 ? `<text x="295" y="98" text-anchor="middle" font-size="7.5" fill="#8a94a0">Vollmond in ${m.toFull} ${m.toFull === 1 ? 'Tag' : 'Tagen'}</text>` : ''}
+    </svg></div>`;
+}
+const isWet = c => /rain|pour|snow|hail|lightning/.test(c || '');
+function hourChart(hours){
+  const H = hours.slice(0, 24); if (H.length < 4) return '';
+  const T = H.map(h => numOr(h.temperature)), mm = H.map(h => numOr(h.precipitation)), pp = H.map(h => numOr(h.precipitation_probability));
+  const tv = T.filter(v => v != null); if (!tv.length) return '';
+  const lo = Math.floor(Math.min(...tv)) - 1, hi = Math.ceil(Math.max(...tv)) + 1, n = H.length;
+  const X = i => 14 + i * (326 / (n - 1)), Yt = v => 26 + (hi - v) / Math.max(1, hi - lo) * 62;
+  const usePP = pp.some(v => v != null), mmMax = Math.max(2, ...mm.map(v => v || 0));
+  const bw = Math.max(4, 326 / n - 3);
+  const bars = H.map((h, i) => { const v = usePP ? (pp[i] || 0) / 100 : (mm[i] || 0) / mmMax; if (v <= 0.01) return '';
+    const bh = v * 34; return `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${(138 - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="#3b82f6" fill-opacity="${usePP ? .35 + .5 * v : .8}"/>`; }).join('');
+  const line = T.map((v, i) => v == null ? null : `${X(i).toFixed(1)},${Yt(v).toFixed(1)}`).filter(Boolean);
+  const step = n > 16 ? 3 : 2;
+  const lab = H.map((h, i) => { if (i % step) return ''; const d = new Date(h.datetime);
+    return `<text x="${X(i).toFixed(1)}" y="12" text-anchor="middle" font-size="11">${(WX[h.condition] || [''])[0]}</text>
+      ${T[i] != null ? `<text x="${X(i).toFixed(1)}" y="${(Yt(T[i]) - 6).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">${r0(T[i])}°</text><circle cx="${X(i).toFixed(1)}" cy="${Yt(T[i]).toFixed(1)}" r="2.2" fill="#fb923c"/>` : ''}
+      ${(usePP ? pp[i] : mm[i]) ? `<text x="${X(i).toFixed(1)}" y="${(100).toFixed(1)}" text-anchor="middle" font-size="7" fill="#93c5fd">${usePP ? fmt(pp[i], 0) + '%' : fmt(mm[i], 1)}</text>` : ''}
+      <text x="${X(i).toFixed(1)}" y="150" text-anchor="middle" font-size="8" fill="#8a94a0">${i === 0 ? 'jetzt' : d.getHours() + ' h'}</text>`; }).join('');
+  const sum = mm.reduce((a, v) => a + (v || 0), 0);
+  return `<div class="wx2-box"><h3>Nächste ${n} Stunden <span>${sum >= 0.1 ? `💧 ${fmt(sum, 1)} mm` : usePP && Math.max(...pp.map(v => v || 0)) >= 30 ? `Regenrisiko bis ${fmt(Math.max(...pp.map(v => v || 0)), 0)} %` : 'trocken'}</span></h3>
+    <svg viewBox="0 0 340 154" role="img" aria-label="Temperatur- und Regenverlauf der nächsten ${n} Stunden">
+      <defs><linearGradient id="wxTG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fb923c" stop-opacity=".35"/><stop offset="1" stop-color="#fb923c" stop-opacity="0"/></linearGradient></defs>
+      <path d="M14 138H340" stroke="#2c323a"/>${bars}
+      <polygon points="${line[0].split(',')[0]},104 ${line.join(' ')} ${line[line.length - 1].split(',')[0]},104" fill="url(#wxTG)"/>
+      <polyline points="${line.join(' ')}" fill="none" stroke="#fb923c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${lab}
+    </svg></div>`;
+}
+function daysBox(days){
+  if (!days.length) return '';
+  const today = new Date().toDateString(), his = days.map(f => numOr(f.temperature)), los = days.map(f => numOr(f.templow) ?? numOr(f.temperature));
+  const mn = Math.min(...los.filter(v => v != null)), mx = Math.max(...his.filter(v => v != null)), sp = Math.max(1, mx - mn), nowT = wxNow().t;
+  return `<div class="wx2-box"><h3>${days.length} Tage</h3><div class="wx2-days">${days.map((f, i) => { const d = new Date(f.datetime), hi = his[i], lo = los[i], pp = numOr(f.precipitation_probability), mmv = numOr(f.precipitation);
+    const l = lo == null ? 0 : (lo - mn) / sp * 100, w = hi == null || lo == null ? 0 : (hi - lo) / sp * 100;
+    return `<div class="r"><span class="d">${d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '')}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span>
+      <span class="pp">${pp ? fmt(pp, 0) + ' %' : mmv ? fmt(mmv, 1) + ' mm' : ''}</span><span class="lo">${lo == null ? '' : r0(lo) + '°'}</span>
+      <span class="rng"><i style="left:${l.toFixed(1)}%;width:${Math.max(4, w).toFixed(1)}%"></i>${d.toDateString() === today && nowT != null ? `<b style="left:${Math.max(0, Math.min(100, (nowT - mn) / sp * 100)).toFixed(1)}%"></b>` : ''}</span>
+      <span class="hi">${hi == null ? '–' : r0(hi) + '°'}</span></div>`; }).join('')}</div></div>`;
+}
+// Regen-Ausblick aus der Stundenvorhersage
+function rainNowcast(n, hours){
+  const H = hours.slice(0, 12); if (!H.length) return null;
+  const wet = h => isWet(h.condition) || (numOr(h.precipitation) || 0) >= 0.2 || (numOr(h.precipitation_probability) || 0) >= 60;
+  const hh = h => new Date(h.datetime).getHours() + ' Uhr';
+  if (isWet(n.cond) || wet(H[0])){ const dry = H.find(h => !wet(h)); return {rain:true, text:dry ? `Niederschlag – voraussichtlich trocken ab ${hh(dry)}` : 'Niederschlag hält die nächsten Stunden an'}; }
+  const w = H.find(wet); if (w) return {rain:true, text:`${/snow/.test(w.condition) ? 'Schnee' : 'Regen'} ab etwa ${hh(w)}${numOr(w.precipitation_probability) ? ` (${fmt(w.precipitation_probability, 0)} %)` : ''}`};
+  return {rain:false, text:'In den nächsten 12 Stunden bleibt es trocken'};
+}
+function extraTiles(){
+  if (!HASS) return '';
+  const S = Object.values(HASS.states), out = [];
+  // Pollenflug (z. B. Integration „DWD Pollenflug“): Werte 0–3
+  const pol = S.filter(x => x.entity_id.startsWith('sensor.') && /pollen/i.test(x.entity_id) && numOr(x.state) != null && !/tomorrow|morgen|uebermorgen|übermorgen|day_after/i.test(x.entity_id));
+  if (pol.length){ const top = pol.reduce((a, b) => numOr(b.state) > numOr(a.state) ? b : a), v = numOr(top.state);
+    const lv = v >= 2.5 ? 'hoch' : v >= 1.5 ? 'mittel' : v > 0 ? 'gering' : 'keine';
+    const nm = (top.attributes.friendly_name || top.entity_id).replace(/pollenflug|pollen|heute|today|sensor\./gi, '').replace(/[_]+/g, ' ').trim();
+    out.push(ksTile('leaf', 'Pollen', v > 0 ? `${ksCap(nm.split(' ')[0] || nm)} ${lv}` : 'keine Belastung', `${pol.length} Arten erfasst`, {cls:v >= 2.5 ? 'err' : v >= 1.5 ? 'warn' : 'ok', ids:top.entity_id, title:'Pollen'})); }
+  // Luftqualität / Feinstaub
+  const aq = S.find(x => x.entity_id.startsWith('sensor.') && ['aqi', 'pm25'].includes(x.attributes.device_class) && numOr(x.state) != null);
+  if (aq){ const v = numOr(aq.state), pm = aq.attributes.device_class === 'pm25';
+    const [lv, c] = pm ? (v <= 10 ? ['gut', 'ok'] : v <= 25 ? ['mäßig', 'warn'] : ['schlecht', 'err']) : (v <= 50 ? ['gut', 'ok'] : v <= 100 ? ['mäßig', 'warn'] : ['schlecht', 'err']);
+    out.push(ksTile('air', pm ? 'Feinstaub PM2,5' : 'Luftqualität', `${fmt(v, 0)}${pm ? ' µg/m³' : ''}`, lv, {cls:c, ids:aq.entity_id, title:pm ? 'Feinstaub' : 'Luftqualität'})); }
+  return out.join('');
+}
 function wxPanelBody(){
   const n = wxNow(); if (!n.ws && n.t == null) return '<p class="note">Kein Wetterdienst gefunden. Richte z. B. „Meteorologisk institutt (Met.no)“ in Home Assistant ein.</p>';
-  const [em, txt] = WX[n.cond] || ['🌡️', ''];
-  const fact = (l, v, src) => v ? `<div${src ? ' class="tap" role="button" tabindex="0" data-act="wp-src" title="Fühler auswählen"' : ''}><small>${l}</small><b>${v}</b></div>` : '';
-  const sun = HASS?.states['sun.sun']?.attributes || {}, hm = iso => iso ? new Date(iso).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : '';
+  wxPressTrend(n.ws);
+  const [em, txt] = WX[n.cond] || ['🌡️', ''], a = n.ws?.attributes || {};
   const hints = wxHints();
-  const hours = (wxHourly || []).filter(h => Date.parse(h.datetime) > Date.now() - 30 * 60e3).slice(0, 12);
-  const days = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 5), today = new Date().toDateString();
-  return `<div class="wp-now"><span class="em" aria-hidden="true">${em}</span><div><b>${fmtT(n.t)}</b><small>${esc(txt)}${n.feels != null ? ` · gefühlt ${r0(n.feels)} °C` : ''} · ${esc(n.src)}</small></div></div>
+  const hours = (wxHourly || []).filter(h => Date.parse(h.datetime) > Date.now() - 30 * 60e3);
+  const days = (wxForecast || []).filter(f => wxType !== 'twice_daily' || f.is_daytime !== false).slice(0, 7);
+  const td = days.find(f => new Date(f.datetime).toDateString() === new Date().toDateString()) || days[0];
+  const sunUp = HASS?.states['sun.sun']?.state === 'above_horizon', nc = rainNowcast(n, hours);
+  const outId = outdoorId(), dew = dewPoint(n.t, n.hum);
+  const uv = numOr(a.uv_index) ?? numOr(hours[0]?.uv_index), cloud = numOr(a.cloud_coverage) ?? numOr(hours[0]?.cloud_coverage);
+  const vis = numOr(a.visibility), pd = wxPT.d;
+  const rainToday = hours.filter(h => new Date(h.datetime).toDateString() === new Date().toDateString()).reduce((s, h) => s + (numOr(h.precipitation) || 0), 0);
+  const humIds = n.humSrc === 'sensor' ? outdoorHumId() : null;
+  const bft = n.wk == null ? null : [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118].findIndex(v => n.wk < v);
+  const bfTxt = bft == null ? '' : ['Windstille', 'leiser Zug', 'leichte Brise', 'schwache Brise', 'mäßige Brise', 'frische Brise', 'starker Wind', 'steifer Wind', 'stürmisch', 'Sturm', 'schwerer Sturm', 'orkanartig'][bft < 0 ? 11 : bft] || 'Orkan';
+  const tiles = [
+    ksTile('drop', 'Luftfeuchte', n.hum != null ? fmt(n.hum, 0) + ' %' : '–', dew != null ? `Taupunkt ${fmt(dew, 1)} °C` : '', {cls:n.hum != null && n.hum > 85 ? 'idle' : '', ids:humIds || undefined, title:'Luftfeuchte außen'}),
+    ksTile('arrow', 'Wind' + (n.dir ? ' aus ' + n.dir : ''), n.wind != null ? `${fmt(n.wind, 0)} ${n.wUnit}` : '–', [n.gust != null ? `Böen ${fmt(n.gust, 0)} ${n.wUnit}` : '', bfTxt].filter(Boolean).join(' · '),
+      {rot:numOr(a.wind_bearing) != null ? (numOr(a.wind_bearing) + 180) % 360 : null, cls:n.gk != null && n.gk >= 60 ? 'err' : n.gk != null && n.gk >= 40 ? 'warn' : '', ids:n.ws ? n.ws.entity_id : undefined, attr:'wind_speed', unit:n.wUnit, title:'Wind'}),
+    ksTile('gauge', 'Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${n.pUnit}` : '–', pd == null ? '' : `${Math.abs(pd) < 0.7 ? '→ gleichbleibend' : pd > 0 ? '↗ steigend' : '↘ fallend'} · ${pd > 0 ? '+' : ''}${fmt(pd, 1)} in 3 h`,
+      {cls:pd != null && pd <= -3 ? 'warn' : '', ids:n.ws ? n.ws.entity_id : undefined, attr:'pressure', unit:n.pUnit, title:'Luftdruck'}),
+    ksTile('rain', 'Niederschlag', hours.length ? `${fmt(rainToday, 1)} mm` : (td && numOr(td.precipitation) != null ? `${fmt(td.precipitation, 1)} mm` : '–'), hours.length ? 'heute noch erwartet' : 'heute', {cls:rainToday >= 5 ? 'idle' : ''}),
+    uv != null ? ksTile('sun', 'UV-Index', fmt(uv, 0), uv < 3 ? 'niedrig' : uv < 6 ? 'mäßig – Sonnenschutz' : uv < 8 ? 'hoch' : uv < 11 ? 'sehr hoch' : 'extrem', {cls:uv < 3 ? 'ok' : uv < 6 ? 'sun' : 'err', ic:uv >= 3 ? 'sun' : ''}) : '',
+    cloud != null ? ksTile('cloud', 'Bewölkung', fmt(cloud, 0) + ' %', vis != null ? `Sicht ${fmt(vis, 0)} ${a.visibility_unit || 'km'}` : '', {}) : vis != null ? ksTile('eye', 'Sicht', `${fmt(vis, 0)} ${a.visibility_unit || 'km'}`, '', {}) : '',
+    extraTiles(),
+  ].join('');
+  return `<div class="wx2-hero ${isWet(n.cond) ? 'rain' : sunUp ? 'day' : ''}"${outId ? ` data-act="en-chart" data-ids="${esc(outId)}" data-title="Außentemperatur" style="cursor:pointer"` : ''}>
+      <span class="em" aria-hidden="true">${em}</span>
+      <div><div class="t">${fmtT(n.t)}</div><div class="c">${esc(txt)}${n.feels != null ? ` · gefühlt ${r0(n.feels)}°` : ''}</div></div>
+      <div class="hl">${td && numOr(td.temperature) != null ? `H <b>${r0(+td.temperature)}°</b><br>T <b>${numOr(td.templow) == null ? '–' : r0(+td.templow) + '°'}</b>` : ''}</div>
+      ${nc ? `<div class="wx2-now${nc.rain ? ' rain' : ''}"><span aria-hidden="true">${nc.rain ? '🌧️' : '☂️'}</span>${esc(nc.text)}</div>` : ''}
+    </div>
     ${hints.map(h => `<div class="wp-hint ${h.lvl}"><span class="em" aria-hidden="true">${h.em}</span><span>${esc(h.text)}${h.desc ? `<details><summary>Details</summary><small>${esc(h.desc)}</small></details>` : ''}</span>${h.act && allRolloEntities().length ? `<button class="btn" data-act="wx-rollos" data-dir="${h.act}">${h.act === 'open' ? '▲ Rollos hoch' : '▼ Rollos runter'}</button>` : ''}</div>`).join('')}
-    <div class="wp-facts">${fact(n.humSrc === 'sensor' ? 'Feuchte · Fühler' : 'Feuchte · Wetterdienst', n.hum != null ? fmt(n.hum, 0) + ' %' : '–', true)}${fact('Wind', n.wind != null ? `${fmt(n.wind, 0)} ${esc(n.wUnit)}${n.dir ? ' ' + n.dir : ''}` : '')}${fact('Böen', n.gust != null ? `${fmt(n.gust, 0)} ${esc(n.wUnit)}` : '')}${fact('Luftdruck', n.press != null ? `${fmt(n.press, 0)} ${esc(n.pUnit)}` : '')}${fact('Sonnenaufgang', hm(sun.next_rising))}${fact('Sonnenuntergang', hm(sun.next_setting))}</div>
-    ${hours.length ? `<span class="lbl">Die nächsten Stunden</span><div class="wp-hours">${hours.map(h => { const d = new Date(h.datetime), pp = numOr(h.precipitation_probability);
-      return `<div><span class="h">${d.getHours()} Uhr</span><span class="em" aria-hidden="true">${(WX[h.condition] || ['🌡️'])[0]}</span><b>${numOr(h.temperature) == null ? '–' : r0(+h.temperature) + '°'}</b><span class="pr">${pp ? '💧' + fmt(pp, 0) + '%' : ''}</span></div>`; }).join('')}</div>` : ''}
-    ${days.length ? `<span class="lbl">Nächste Tage</span><div class="wp-days">${days.map(f => { const d = new Date(f.datetime), hi = numOr(f.temperature), lo = numOr(f.templow), pp = numOr(f.precipitation_probability);
-      return `<div><span class="d">${d.toDateString() === today ? 'Heute' : d.toLocaleDateString('de-DE', {weekday:'short'}).replace('.', '')}</span><span class="em" aria-hidden="true">${(WX[f.condition] || ['🌡️'])[0]}</span><b>${hi == null ? '–' : r0(hi) + '°'}</b> <span class="lo">${lo == null ? '' : r0(lo) + '°'}</span>${pp ? `<br><span style="color:#2f7bd8;font-size:10px">💧${fmt(pp, 0)}%</span>` : ''}</div>`; }).join('')}</div>` : ''}
+    <div class="kt" style="margin-top:10px">${tiles}</div>
+    ${hourChart(hours)}${sunBox()}${daysBox(days)}
     ${(() => { const ds = dwdSensors(); if (!ds.length) return '<p class="note">Amtliche Unwetterwarnungen: Integration „DWD Weather Warnings“ ist nicht eingerichtet – bis dahin schätzt der Raumplaner Glätte und Sturm selbst.</p>';
-      return `<p class="note">Amtliche Warnungen: Deutscher Wetterdienst${ds[0].attributes.region_name ? ' · ' + esc(ds[0].attributes.region_name) : ''}${dwdWarnings().length ? '' : ' · zurzeit keine Warnung'}</p>`; })()}`;
+      return `<p class="note">Amtliche Warnungen: Deutscher Wetterdienst${ds[0].attributes.region_name ? ' · ' + esc(ds[0].attributes.region_name) : ''}${dwdWarnings().length ? '' : ' · zurzeit keine Warnung'}</p>`; })()}
+    <p class="note">${esc(n.src)}${n.ws ? ' · Vorhersage: ' + esc(n.ws.attributes.attribution || n.ws.attributes.friendly_name || n.ws.entity_id) : ''} · Tippe auf einen Wert für den Verlauf.</p>`;
 }
-function wxPanelHtml(){ return `<div class="ih"><h2>Wetter</h2>${HASS ? '<button class="ix" data-act="wp-src" aria-label="Fühler auswählen" title="Fühler auswählen" style="margin-left:auto;margin-right:6px">⚙</button>' : ''}<button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>${HASS ? `<details class="wp-src"><summary>Fühler auswählen</summary>${wxSourceSelects('wp')}</details>` : ''}`; }
-setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wxpanel' && $('#wpBody')){ const h = wxPanelBody(); if ($('#wpBody').innerHTML !== h) $('#wpBody').innerHTML = h; } }, 3000);
+function wxPanelHtml(){ return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip"><div class="face front"><div class="ih"><h2>Wetter</h2>${HASS ? '<button class="ix" data-act="wp-src" aria-label="Fühler auswählen" title="Fühler auswählen" style="margin-left:auto;margin-right:6px">⚙</button>' : ''}<button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="wpBody">${wxPanelBody()}</div>${HASS ? `<details class="wp-src"><summary>Fühler auswählen</summary>${wxSourceSelects('wp')}</details>` : ''}</div>
+    <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div></div>`; }
+setInterval(() => { renderWxHint(); applyWeatherFx(false); if (sel?.kind === 'wxpanel' && !enChart && $('#wpBody')){ const h = wxPanelBody(); if ($('#wpBody').innerHTML !== h) $('#wpBody').innerHTML = h; } }, 3000);
 setTimeout(renderWxHint, 2500);
 
 /* ---------- Sprachassistent (Home Assistant Assist) ---------- */
@@ -3089,7 +3252,7 @@ function chartNowText(){
   const c = enChart; if (!HASS) return '–';
   const sts = c.ids.map(id => HASS.states[id]).filter(Boolean);
   if (!sts.length) return '–';
-  if (c.attr){ const v = numOr(sts[0].attributes[c.attr]); return v == null ? '–' : fmtT(v); }
+  if (c.attr){ const v = numOr(sts[0].attributes[c.attr]); return v == null ? '–' : c.unit != null ? `${fmt(v, v >= 100 ? 0 : 1)} ${c.unit}` : fmtT(v); }
   if (c.multi) return sts.map(st => fmtState(st)).join(' · ');
   if (sts.length > 1 || chartIsPower()) return fmtW(sts.reduce((a, st) => a + (toW(st) || 0), 0));
   return fmtState(sts[0]);
@@ -3169,7 +3332,7 @@ async function loadYearChart(c){
   if (enChart !== c || !$('#chBox')) return true;
   if (!y || !y.rows.some(r => r.length)) return false;
   const power = !c.multi && (c.ids.length > 1 || chartIsPower());
-  const unit = power ? 'W' : (HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
+  const unit = power ? 'W' : (c.unit || HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
   const N = 365, day = 86400e3, k0 = t => Math.floor((t - y.start) / day);
   const vals = new Array(N).fill(null), lows = new Array(N).fill(null), highs = new Array(N).fill(null);
   y.rows.forEach((row, idx) => {
@@ -3197,7 +3360,7 @@ async function loadChart(){
   if (enChart !== c || !$('#chBox')) return;
   if (!h){ $('#chBox').innerHTML = '<p class="note">Der Verlauf konnte nicht geladen werden.</p>'; return; }
   const power = !c.multi && (c.ids.length > 1 || chartIsPower());
-  const unit = power ? 'W' : (HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
+  const unit = power ? 'W' : (c.unit || HASS.states[c.ids[0]]?.attributes.unit_of_measurement || '');
   // Einheiten je Reihe in Watt umrechnen
   const N = 220;
   const rows = h.series.map((ser, idx) => {
@@ -3479,11 +3642,17 @@ const KS_IC = {
   home:'<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/>',
   plug:'<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/>',
   bat:'<rect x="3.5" y="7" width="15.5" height="10" rx="2"/><path d="M21 10.5v3M6.5 10v4M9.5 10v4"/>',
+  arrow:'<circle cx="12" cy="12" r="9.5" stroke-opacity=".35"/><path d="M12 4.5l4 12-4-2.6-4 2.6z" fill="currentColor"/>',
+  gauge:'<path d="M4.2 17a8.5 8.5 0 1 1 15.6 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.4"/>',
+  rain:'<path d="M7 15h10a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1.7A3.2 3.2 0 0 0 7 15z"/><path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  leaf:'<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 19 13 11"/>',
+  air:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
 };
 const ksIc = (k, cls) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="kt-i ${cls || ''}">${KS_IC[k]}</svg>`;
 function ksTile(icon, label, value, sub, o = {}){
-  return `<div class="kt-t${o.wide ? ' wide' : ''}"${o.ids ? ` data-act="en-chart" data-ids="${esc(o.ids)}" data-title="${esc(o.title || label)}"${o.multi ? ` data-multi="${esc(o.multi)}"` : ''}` : ''}>
-    ${ksIc(icon, o.ic)}<span class="kt-l">${esc(label)}</span><b class="kt-v ${o.cls || ''}">${esc(value)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  return `<div class="kt-t${o.wide ? ' wide' : ''}"${o.ids ? ` data-act="en-chart" data-ids="${esc(o.ids)}" data-title="${esc(o.title || label)}"${o.multi ? ` data-multi="${esc(o.multi)}"` : ''}${o.attr ? ` data-attr="${esc(o.attr)}" data-unit="${esc(o.unit || '')}"` : ''}` : ''}>
+    ${o.rot != null ? ksIc(icon, (o.ic || '') + ' rot').replace('<svg ', `<svg style="transform:rotate(${Math.round(o.rot)}deg);color:#7dd3fc" `) : ksIc(icon, o.ic)}<span class="kt-l">${esc(label)}</span><b class="kt-v ${o.cls || ''}">${esc(value)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
 }
 const ksOn = v => /^(ein|an|on|true|1|läuft)/i.test(String(v || ''));
 const ksCap = x => { x = String(x || ''); return x ? x[0].toUpperCase() + x.slice(1) : ''; };
