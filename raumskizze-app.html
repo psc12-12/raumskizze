@@ -3929,6 +3929,12 @@ function plugBody(it){
       ${ksTile('sun', 'Heute', k(today), eur(today), {ids:pi.en || pi.pw || undefined, title:pi.en ? 'Zählerstand' : 'Leistung'})}
       ${ksTile('home', 'Dieser Monat', k(mon), [eur(mon), prevM != null ? `Vormonat ${k(prevM)}` : ''].filter(Boolean).join(' · '))}
       ${ksTile('bat', 'Dieses Jahr', k(yr), [eur(yr), prevY != null ? `Vorjahr ${k(prevY)}` : ''].filter(Boolean).join(' · '))}
+      ${(() => { const sib = plugSiblings(it.entity), un = x => String(x.attributes.unit_of_measurement || '').trim();
+        const v = sib.find(x => (x.attributes.device_class === 'voltage' || un(x) === 'V') && numOr(x.state) != null), cu = sib.find(x => (x.attributes.device_class === 'current' || un(x) === 'A' || un(x) === 'mA') && numOr(x.state) != null);
+        const wf = sib.find(x => /wifi_signal|signal_strength|rssi/i.test(x.entity_id) && numOr(x.state) != null);
+        if (!v && !cu) return '';
+        return ksTile('plug', 'Spannung · Strom', [v ? `${fmt(numOr(v.state), 1)} V` : '', cu ? `${fmt(numOr(cu.state), un(cu) === 'mA' ? 0 : 2)} ${un(cu) || 'A'}` : ''].filter(Boolean).join(' · '),
+          wf ? `WLAN-Signal ${fmt(numOr(wf.state), 0)} ${un(wf) || ''}`.trim() : '', {wide:true, ids:(v || cu).entity_id, title:v ? 'Spannung' : 'Strom'}); })()}
       ${total != null ? ksTile('gauge', 'Zählerstand gesamt', k(total), `seit Inbetriebnahme · ${eur(total)}`, {wide:true, ids:pi.en, title:'Zählerstand'}) : ''}
     </div>
     <div class="wx2-box"><h3>Verbrauch <span>${fmt(price, 2)} €/kWh</span></h3>
