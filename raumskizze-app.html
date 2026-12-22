@@ -3875,7 +3875,10 @@ function plugInfo(it){
   const on = sw && ['on', 'off'].includes(sw.state) ? sw.state === 'on' : null;
   const name = (sw || pst)?.attributes.friendly_name || '';
   const text = !sw && !pst ? (it.entity ? 'offline' : 'nicht zugeordnet') : on === false ? 'aus' : w != null ? fmtW(w) : on ? 'ein' : '–';
-  return {sw, on, w, pw, en, name, text, unavailable:sw?.state === 'unavailable'};
+  // Ausgeschaltet heißt 0 W: die Anker-Cloud meldet den letzten Messwert oft erst später nach
+  const ghost = on === false && w != null && w > 1 ? w : null, wEff = on === false ? 0 : w;
+  const ls = lastSeen(pst), age = ls ? Date.now() - ls : null;
+  return {sw, on, w:wEff, ghost, age, pw, en, name, text, unavailable:sw?.state === 'unavailable'};
 }
 const plugPrice = () => +state.strompreis || 0.30;
 // Verbrauch je Tag/Monat aus der Langzeitstatistik; ohne Energiezähler aus dem Leistungsmittel
@@ -3925,7 +3928,9 @@ function plugBody(it){
   else { const L = months.filter(x => ym(x.t) > curM - 12); chart = plugBars(L, x => new Date(x.t).toLocaleDateString('de-DE', {month:'short'}).replace('.', ''), L.findIndex(x => ym(x.t) === curM), 'kWh'); }
   const sw = pi.sw ? `<button class="pl-sw${pi.on ? ' on' : ''}" data-act="pl-toggle"${pi.unavailable ? ' disabled' : ''} aria-pressed="${!!pi.on}"><span class="k" aria-hidden="true"></span><span><b>${pi.unavailable ? 'nicht erreichbar' : pi.on ? 'Eingeschaltet' : 'Ausgeschaltet'}</b><small>${pi.unavailable ? 'Steckdose meldet sich nicht' : 'Tippen zum ' + (pi.on ? 'Ausschalten' : 'Einschalten')}</small></span></button>` : '';
   return `${sw}<div class="kt">
-      ${ksTile('plug', 'Leistung jetzt', pi.w == null ? '–' : fmtW(pi.w), pi.w != null && pi.on !== false ? `≈ ${fmt(pi.w * 24 / 1000, 2)} kWh pro Tag` : '', {cls:pi.w > 5 ? 'sun' : 'idle', ids:pi.pw || undefined, title:'Leistung'})}
+      ${ksTile('plug', 'Leistung jetzt', pi.w == null ? '–' : fmtW(pi.w),
+        pi.ghost != null ? `aus · Anker meldet noch ${fmtW(pi.ghost)} (veraltet)` : pi.on === false ? 'Steckdose aus' : pi.age != null && pi.age > 10 * 60e3 ? `Messwert ${agoText(Date.now() - pi.age)}` : pi.w != null ? `≈ ${fmt(pi.w * 24 / 1000, 2)} kWh pro Tag` : '',
+        {cls:pi.ghost != null ? 'warn' : pi.w > 5 ? 'sun' : 'idle', ids:pi.pw || undefined, title:'Leistung'})}
       ${ksTile('sun', 'Heute', k(today), eur(today), {ids:pi.en || pi.pw || undefined, title:pi.en ? 'Zählerstand' : 'Leistung'})}
       ${ksTile('home', 'Dieser Monat', k(mon), [eur(mon), prevM != null ? `Vormonat ${k(prevM)}` : ''].filter(Boolean).join(' · '))}
       ${ksTile('bat', 'Dieses Jahr', k(yr), [eur(yr), prevY != null ? `Vorjahr ${k(prevY)}` : ''].filter(Boolean).join(' · '))}
