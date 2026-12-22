@@ -521,6 +521,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .app.use .rl.idle .ic{background:#fff;color:#c2412b}
 .app.use .rl.temp .ic{background:#fff;color:#3a4248}
 .app.use .rl.tok .ic{background:#fff;color:#22a95a}
+.app.use .rl.pon .ic{background:#0ea5e9;box-shadow:0 0 0 2px #fff,0 0 10px 4px rgba(14,165,233,.8),0 0 22px 7px rgba(14,165,233,.4)}
+.app.use .rl.poff .ic{background:#fff;color:#64748b}
+.pl-sw{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:16px;border:1px solid #2f363f;background:linear-gradient(160deg,#242a32,#1b1f25);color:var(--fg);font:inherit;cursor:pointer;text-align:left;margin-bottom:10px}
+.pl-sw .k{width:52px;height:30px;border-radius:15px;background:#3a414b;position:relative;flex:none;transition:background .25s}
+.pl-sw .k::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .25s}
+.pl-sw.on .k{background:#0ea5e9}.pl-sw.on .k::after{left:25px}
+.pl-sw b{font-size:17px;display:block}.pl-sw small{color:var(--muted);font-size:12px}
+.pl-tabs{display:flex;gap:4px;margin:0 4px 6px}
+.pl-tabs button{flex:1;border:1px solid #2f363f;background:#1b1f25;color:#c3cad3;border-radius:999px;padding:5px 0;font:inherit;font-size:12px;cursor:pointer}
+.pl-tabs button.on{background:#0ea5e9;border-color:#0ea5e9;color:#fff;font-weight:600}
 .app.use .rl.tcold .ic{background:#2f7bd8;color:#fff}
 .app.use .rl.twarm .ic{background:#e8742c;color:#fff}
 .app.use .rl.vdock .ic{background:#fff;color:#2b3136;border-radius:50%}
@@ -654,6 +664,7 @@ const T = {
   pflanze: {name:'Pflanze',        w:0.5, d:0.5,  color:'#4f8a4c', icon:'<circle cx="20" cy="15" r="10"/><path class="a" d="M20 7v16M13 12l7 4 7-4"/>'},
   lampe:   {name:'Stehlampe',      w:0.4, d:0.4,  color:'#e9d8b4', icon:'<circle cx="20" cy="15" r="9"/><circle class="a" cx="20" cy="15" r="3"/>'},
   kessel:  {name:'Heizkessel',     w:0.6, d:0.6,  color:'#c8442c', icon:'<rect x="12" y="5" width="16" height="21" rx="2"/><path class="a" d="M20 21c-3 0-4-2.2-4-4 0-2.5 2.5-3.5 2.5-6 1.8 1.2 3.5 3.3 3.5 5.5 0 .8-.2 1.6-.6 2.2.9-.3 1.6-1 1.6-2 1 1 1 2.3 1 2.8 0 1-.8 1.5-4 1.5z"/>'},
+  steckdose:{name:'Steckdose',     w:0.3, d:0.3,  color:'#0ea5e9', icon:'<rect x="11" y="5" width="18" height="21" rx="4"/><circle class="a" cx="16.5" cy="14" r="1.6"/><circle class="a" cx="23.5" cy="14" r="1.6"/><path class="a" d="M17 20h6"/>'},
   temp:    {name:'Raumtemperatur', w:0.3, d:0.3,  color:'#e8742c', icon:'<path d="M17 18V6a3 3 0 0 1 6 0v12a5 5 0 1 1-6 0z"/><circle class="a" cx="20" cy="22" r="2.2"/><path class="a" d="M20 20V10"/>'},
   feuchte: {name:'Luftfeuchte',    w:0.3, d:0.3,  color:'#2f7bd8', icon:'<path d="M20 4c4 6 8 10 8 15a8 8 0 0 1-16 0c0-5 4-9 8-15z"/><path class="a" d="M16 19a4 4 0 0 0 4 4"/>'},
   melder:  {name:'Melder',         w:0.3, d:0.3,  color:'#f1f1ee', icon:'<circle cx="20" cy="15" r="10"/><circle class="a" cx="20" cy="15" r="3"/><path class="a" d="M14 9l12 12"/>'},
@@ -701,7 +712,7 @@ function save(){
   catch(e){ if(!saveWarned){ toast('Speicher voll: große Bilder werden nicht dauerhaft gespeichert.'); saveWarned = true; } }
 }
 let state = load() || sample();
-const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label','kessel','feuchte','temp'];
+const PIN_TYPES = ['rollo','bild','heizung','sauger','melder','label','kessel','feuchte','temp','steckdose'];
 state.items = state.items.filter(i => PIN_TYPES.includes(i.type));
 function migrateKessel(items){ for (const i of items || []) if (i.type === 'heizung' && /hdg.*kesseltemperatur/i.test(i.entity || '')){ i.type = 'kessel'; i.color = '#c8442c'; } }
 migrateKessel(state.items); for (const d of Object.values(state.floorsData || {})) migrateKessel(d.items);
@@ -849,6 +860,7 @@ const BUILD = {
     sh.geometry = new THREE.CylinderGeometry(0.12,0.22,0.3,28,1,true); g.add(sh);
     const pl = new THREE.PointLight(0xffd9a0, 1.2, 4, 2); pl.position.set(0,1.5,0); g.add(pl); },
   kessel(g,it){ g.add(box(0.6,1.4,0.6,mat('#e9e6df'),0,0.7,0)); g.add(box(0.5,0.25,0.02,mat(it.color),0,1.1,0.31)); },
+  steckdose(g,it){ g.add(box(0.16,0.06,0.16,mat('#f4f4f2'),0,0.03,0)); g.add(cyl(0.05,0.05,0.012,mat(it.color),0,0.066,0,16)); },
   temp(g,it){ g.add(cyl(0.1,0.1,0.05,mat('#f1f1ee'),0,0.03,0,20)); g.add(cyl(0.04,0.04,0.02,mat(it.color),0,0.065,0,12)); },
   feuchte(g,it){ g.add(cyl(0.1,0.1,0.05,mat('#f1f1ee'),0,0.03,0,20)); g.add(cyl(0.04,0.04,0.02,mat(it.color),0,0.065,0,12)); },
   melder(g,it){ g.add(cyl(0.13,0.13,0.05,mat(it.color),0,0.03,0,24)); g.add(cyl(0.04,0.04,0.02,mat('#d63b2f'),0,0.065,0,12)); },
@@ -1205,8 +1217,9 @@ function select(s){ invalidate();
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'kessel') s = {kind:'kessel', id:s.id};
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'feuchte') s = {kind:'feuchte', id:s.id};
   if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'temp') s = {kind:'temp', id:s.id};
+  if (s?.kind === 'item' && useMode && findItem(s.id)?.type === 'steckdose') s = {kind:'plug', id:s.id};
   // Diagramm-Rückseite nur innerhalb desselben Felds behalten
-  if (!(s && sel && s.kind === sel.kind && (['energy', 'kessel', 'feuchte', 'temp', 'wxpanel'].includes(s.kind) || (s.kind === 'item' && s.id === sel.id)))) enChart = null;
+  if (!(s && sel && s.kind === sel.kind && (['energy', 'kessel', 'feuchte', 'temp', 'wxpanel', 'plug'].includes(s.kind) || (s.kind === 'item' && s.id === sel.id)))) enChart = null;
   if (s?.kind === 'item' && useMode){ const t = findItem(s.id); if (t?.type === 'sauger'){ if (t.entity) state.vacuum = t.entity; s = {kind:'vacuum'}; } }
   sel = s;
   if (selHelper){ scene.remove(selHelper); selHelper.geometry.dispose(); selHelper = null; }
@@ -1366,6 +1379,8 @@ function renderInspector(){
     } else if (it.type === 'temp'){
       const list = HASS ? Object.values(HASS.states).filter(isTempSensor).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
       html += `<div class="field"><label class="lbl" for="tempEnt">Temperatursensor</label><select id="tempEnt"><option value="">– nicht zugeordnet –</option>${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === it.entity ? ' selected' : ''}>${esc(x.attributes.friendly_name || x.entity_id)} · ${esc(fmtState(x))}</option>`).join('')}</select></div>`;
+    } else if (it.type === 'steckdose'){
+      html += plugSettingsHtml(it);
     } else if (it.type === 'melder'){
       const list = HASS ? Object.values(HASS.states).filter(x => x.entity_id.startsWith('binary_sensor.')).sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id, 'de')) : [];
       html += `<div class="field"><label class="lbl" for="melderEnt">Sensor (Rauch, Fenster, Tür, Wasser …)</label><select id="melderEnt"><option value="">– nicht zugeordnet –</option>${list.map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === it.entity ? ' selected' : ''}>${esc(x.attributes.friendly_name || x.entity_id)} (${esc(x.entity_id)})</option>`).join('')}</select></div>`;
@@ -1425,6 +1440,8 @@ function renderInspector(){
     html = wxPanelHtml();
   } else if (sel.kind === 'feuchte'){
     html = feuchtePanelHtml(findItem(sel.id));
+  } else if (sel.kind === 'plug'){
+    html = plugPanelHtml(findItem(sel.id));
   } else if (sel.kind === 'temp'){
     html = tempPanelHtml(findItem(sel.id));
   } else if (sel.kind === 'kessel'){
@@ -1458,8 +1475,8 @@ function renderInspector(){
       <div class="row"><button class="btn" data-act="planNew">Anderes Bild</button><button class="btn warn" data-act="planDel">Entfernen</button></div>`;
   }
   insp.innerHTML = html; insp.hidden = false;
-  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'temp', 'wxpanel', 'assist', 'fbh'].includes(sel.kind));
-  insp.classList.toggle('ksdark', ['kessel', 'energy', 'wxpanel'].includes(sel.kind));
+  insp.classList.toggle('big', ['waste', 'energy', 'kessel', 'feuchte', 'temp', 'wxpanel', 'assist', 'fbh', 'plug'].includes(sel.kind));
+  insp.classList.toggle('ksdark', ['kessel', 'energy', 'wxpanel', 'plug'].includes(sel.kind));
   insp.classList.toggle('cam', sel.kind === 'camera');
   if (sel.kind === 'camera'){ const ent = camFor(sel.slot); if (ent) setTimeout(() => startLive(ent), 0); }
 }
@@ -1494,6 +1511,8 @@ insp.addEventListener('click', e => {
     const txt = all.map(st => `${st.entity_id}\t${st.state}${st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : ''}\t${st.attributes.friendly_name || ''}`).join('\n');
     (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast('Liste kopiert.')).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch(e){} ta.remove(); toast(ok ? 'Liste kopiert.' : 'Kopieren nicht möglich.'); });
     return; }
+  if (act === 'pl-toggle'){ const it = findItem(sel?.id), id = it?.entity; if (id && HASS?.states[id]){ const on = HASS.states[id].state === 'on'; haCall(id.split('.')[0], on ? 'turn_off' : 'turn_on', {entity_id:id}); toast(on ? 'Steckdose wird ausgeschaltet.' : 'Steckdose wird eingeschaltet.'); } return; }
+  if (act === 'pl-view'){ plugView = b.dataset.v; renderPlug(true); return; }
   if (act === 'ks-refresh'){ const id = b.dataset.ent; if (id){ haCall('button', 'press', {entity_id:id}); toast('Kesseldaten werden aktualisiert.'); } return; }
   if (act === 'fb-sw'){ const id = b.dataset.id, st = HASS?.states[id]; if (st) fbhSet([id], !fbhOn(st)); return; }
   if (act === 'fb-t'){ const id = b.dataset.id, st = HASS?.states[id]; if (!st) return; const a = st.attributes, step = numOr(a.target_temp_step) || 0.5, cur = numOr(a.temperature);
@@ -1597,6 +1616,8 @@ insp.addEventListener('input', e => {
 let rolloSliding = false;
 insp.addEventListener('change', e => {
   if (e.target.id === 'vacFan'){ vacCmd('set_fan_speed', {fan_speed:e.target.value}); toast(`Saugstärke: ${e.target.value}`); return; }
+  if (['plugEnt', 'plugPow', 'plugEn'].includes(e.target.id)){ const it = findItem(sel?.id); if (it){ const k = {plugEnt:'entity', plugPow:'power', plugEn:'energy'}[e.target.id]; it[k] = e.target.value || undefined; plugCache.delete(it.id); save(); if (sel.kind === 'plug') renderPlug(true); else select(sel); } return; }
+  if (e.target.id === 'plugPrice'){ const v = parseFloat(String(e.target.value).replace(',', '.')); state.strompreis = v > 0 && v < 5 ? v : undefined; save(); renderPlug(true); toast('Strompreis gespeichert.'); return; }
   if (e.target.id === 'tempEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'feuchteEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
   if (e.target.id === 'melderEnt'){ const it = sel?.kind === 'item' && findItem(sel.id); if (it){ it.entity = e.target.value || undefined; save(); } return; }
@@ -1958,7 +1979,7 @@ $('#filePic').onchange = async e => {
 /* ---------- Katalog ---------- */
 const catalog = $('#catalog');
 catalog.innerHTML = Object.entries(T).filter(([k]) => PIN_TYPES.includes(k)).map(([k,t]) => `<button type="button" class="cat" data-type="${k}">
-  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : k==='sauger' ? 'Ladestation' : k==='melder' ? 'Rauch, Fenster …' : k==='feuchte' ? 'Feuchtesensor' : k==='temp' ? 'Temperaturfühler' : k==='label' ? 'Raumname' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
+  <svg viewBox="0 0 40 30" aria-hidden="true">${t.icon}</svg><b>${t.name}</b><i>${k==='bild' ? 'eigenes Foto' : k==='rollo' ? 'Home Assistant' : k==='heizung' ? 'Thermostat' : k==='sauger' ? 'Ladestation' : k==='melder' ? 'Rauch, Fenster …' : k==='feuchte' ? 'Feuchtesensor' : k==='temp' ? 'Temperaturfühler' : k==='steckdose' ? 'mit Strommessung' : k==='label' ? 'Raumname' : `${fmt(t.w,1)} × ${fmt(t.d,1)} m`}</i></button>`).join('');
 catalog.addEventListener('click', e => {
   const b = e.target.closest('.cat'); if (!b) return;
   const type = b.dataset.type;
@@ -3829,6 +3850,121 @@ setInterval(() => {
   const h = feuchteBody(it); if ($('#fhBody').innerHTML !== h) $('#fhBody').innerHTML = h;
 }, 3000);
 
+/* ---------- Steckdose mit Strommessung (z. B. Anker) ---------- */
+var plugCache = new Map(), plugView = 'month';
+const isPowerSensor = x => x.entity_id.startsWith('sensor.') && (x.attributes.device_class === 'power' || /^(W|kW)$/.test(String(x.attributes.unit_of_measurement || '').trim()));
+const isEnergySensor = x => x.entity_id.startsWith('sensor.') && (x.attributes.device_class === 'energy' || /^(Wh|kWh|MWh)$/.test(String(x.attributes.unit_of_measurement || '').trim()));
+// Sensoren am selben Gerät (oder mit gleichem Namensanfang) wie der Schalter
+function plugSiblings(sw){
+  if (!HASS || !sw) return [];
+  const ents = HASS.entities || {}, dev = ents[sw]?.device_id, base = sw.split('.')[1].replace(/_(switch|schalter|relay|ac_output|output|power_switch)$/i, '');
+  return Object.values(HASS.states).filter(x => x.entity_id !== sw && ((dev && ents[x.entity_id]?.device_id === dev) || x.entity_id.split('.')[1].startsWith(base)));
+}
+function plugEnts(it){
+  const sib = plugSiblings(it.entity);
+  const pw = it.power || sib.filter(isPowerSensor).sort((a, b) => (/power|leistung/i.test(b.entity_id) ? 1 : 0) - (/power|leistung/i.test(a.entity_id) ? 1 : 0))[0]?.entity_id || null;
+  const en = it.energy || sib.filter(isEnergySensor).sort((a, b) => {
+    const sc = x => (/total|gesamt|lifetime/i.test(x.entity_id) ? 2 : 0) + (/total_increasing|total/.test(x.attributes.state_class || '') ? 1 : 0) - (/today|heute|daily|month|year/i.test(x.entity_id) ? 3 : 0);
+    return sc(b) - sc(a); })[0]?.entity_id || null;
+  return {pw, en};
+}
+const kWhOf = st => { const v = numOr(st?.state); if (v == null) return null; const u = String(st.attributes.unit_of_measurement || ''); return u === 'Wh' ? v / 1000 : u === 'MWh' ? v * 1000 : v; };
+function plugInfo(it){
+  const sw = HASS && it.entity ? HASS.states[it.entity] : null, {pw, en} = plugEnts(it);
+  const pst = pw ? HASS.states[pw] : null, w = pst ? toW(pst) : null;
+  const on = sw && ['on', 'off'].includes(sw.state) ? sw.state === 'on' : null;
+  const name = (sw || pst)?.attributes.friendly_name || '';
+  const text = !sw && !pst ? (it.entity ? 'offline' : 'nicht zugeordnet') : on === false ? 'aus' : w != null ? fmtW(w) : on ? 'ein' : '–';
+  return {sw, on, w, pw, en, name, text, unavailable:sw?.state === 'unavailable'};
+}
+const plugPrice = () => +state.strompreis || 0.30;
+// Verbrauch je Tag/Monat aus der Langzeitstatistik; ohne Energiezähler aus dem Leistungsmittel
+async function plugLoad(it){
+  const pi = plugInfo(it), c = plugCache.get(it.id);
+  if (c && (c.busy || Date.now() - c.at < 10 * 60e3)) return;
+  plugCache.set(it.id, {...(c || {}), busy:true, at:Date.now()});
+  const now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30), m0 = new Date(now.getFullYear() - 4, 0, 1);
+  const q = (id, period, start, types) => HASS.connection.sendMessagePromise({type:'recorder/statistics_during_period', start_time:start.toISOString(), end_time:now.toISOString(), statistic_ids:[id], period, types,
+    units:{energy:'kWh', power:'W'}}).then(r => (r?.[id] || []).map(x => ({t:typeof x.start === 'number' ? x.start : Date.parse(x.start), change:x.change, mean:x.mean})));
+  let days = [], months = [], src = null;
+  try {
+    if (pi.en){ [days, months] = await Promise.all([q(pi.en, 'day', d0, ['change']), q(pi.en, 'month', m0, ['change'])]);
+      days = days.map(x => ({t:x.t, v:x.change})); months = months.map(x => ({t:x.t, v:x.change})); src = 'energy'; }
+    if ((!days.some(x => x.v != null) || !months.some(x => x.v != null)) && pi.pw){
+      const [dd, mm] = await Promise.all([q(pi.pw, 'day', d0, ['mean']), q(pi.pw, 'month', m0, ['mean'])]);
+      const hrs = t => { const a = new Date(t); return (new Date(a.getFullYear(), a.getMonth() + 1, 1) - a) / 36e5; };
+      days = dd.map(x => ({t:x.t, v:x.mean == null ? null : x.mean * 24 / 1000})); months = mm.map(x => ({t:x.t, v:x.mean == null ? null : x.mean * hrs(x.t) / 1000})); src = 'power';
+    }
+  } catch(e){}
+  plugCache.set(it.id, {at:Date.now(), busy:false, days:days.filter(x => x.v != null), months:months.filter(x => x.v != null), src});
+  if (sel?.kind === 'plug' && sel.id === it.id) renderPlug(true);
+}
+function plugBars(list, lab, hiIdx, unit){
+  if (!list.length) return '<p class="note">Noch keine Aufzeichnungen – Home Assistant sammelt die Werte ab jetzt (Tageswerte nach dem ersten Tag, Monatswerte im Lauf des Monats).</p>';
+  const mx = Math.max(0.01, ...list.map(x => x.v)), n = list.length, W = 340, x0 = 6, bw = (W - x0 * 2) / n, showV = n <= 12;
+  return `<svg viewBox="0 0 ${W} 150" role="img" aria-label="Verbrauch">${list.map((x, i) => { const h = x.v / mx * 104, X = x0 + i * bw, cur = i === hiIdx;
+    return `<rect x="${(X + bw * .14).toFixed(1)}" y="${(128 - h).toFixed(1)}" width="${(bw * .72).toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="2.5" fill="${cur ? '#38bdf8' : '#0e7490'}"/>
+      ${showV ? `<text x="${(X + bw / 2).toFixed(1)}" y="${(122 - h).toFixed(1)}" text-anchor="middle" font-size="${n > 8 ? 7.5 : 9}" fill="#e9edf1" font-weight="600">${fmt(x.v, x.v < 10 ? 1 : 0)}</text>` : ''}
+      ${!showV && i % 5 && i !== n - 1 ? '' : `<text x="${(X + bw / 2).toFixed(1)}" y="142" text-anchor="middle" font-size="8" fill="${cur ? '#e9edf1' : '#8a94a0'}">${esc(lab(x))}</text>`}`; }).join('')}
+    <path d="M${x0} 128.5H${W - x0}" stroke="#3a414b"/>${!showV ? `<text x="${W - x0}" y="12" text-anchor="end" font-size="8" fill="#8a94a0">max. ${fmt(mx, 1)} ${unit}</text>` : ''}</svg>`;
+}
+function plugBody(it){
+  const pi = plugInfo(it), c = plugCache.get(it.id) || {}, price = plugPrice(), now = new Date();
+  plugLoad(it);
+  const days = c.days || [], months = c.months || [];
+  const sameDay = t => new Date(t).toDateString() === now.toDateString();
+  const ym = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); }, curM = now.getFullYear() * 12 + now.getMonth();
+  const today = days.find(x => sameDay(x.t))?.v, mon = months.find(x => ym(x.t) === curM)?.v, prevM = months.find(x => ym(x.t) === curM - 1)?.v;
+  const years = {}; for (const m of months){ const y = new Date(m.t).getFullYear(); years[y] = (years[y] || 0) + m.v; }
+  const yr = years[now.getFullYear()], prevY = years[now.getFullYear() - 1];
+  const eur = v => v == null ? '' : `${fmt(v * price, 2)} €`, k = v => v == null ? '–' : `${fmt(v, v < 10 ? 2 : v < 100 ? 1 : 0)} kWh`;
+  const total = pi.en ? kWhOf(HASS.states[pi.en]) : null;
+  let chart = '';
+  if (plugView === 'day'){ const L = days.slice(-30); chart = plugBars(L, x => String(new Date(x.t).getDate()), L.findIndex(x => sameDay(x.t)), 'kWh'); }
+  else if (plugView === 'year'){ const L = Object.entries(years).map(([y, v]) => ({t:new Date(+y, 0, 1).getTime(), v, y})); chart = plugBars(L, x => x.y, L.findIndex(x => +x.y === now.getFullYear()), 'kWh'); }
+  else { const L = months.filter(x => ym(x.t) > curM - 12); chart = plugBars(L, x => new Date(x.t).toLocaleDateString('de-DE', {month:'short'}).replace('.', ''), L.findIndex(x => ym(x.t) === curM), 'kWh'); }
+  const sw = pi.sw ? `<button class="pl-sw${pi.on ? ' on' : ''}" data-act="pl-toggle"${pi.unavailable ? ' disabled' : ''} aria-pressed="${!!pi.on}"><span class="k" aria-hidden="true"></span><span><b>${pi.unavailable ? 'nicht erreichbar' : pi.on ? 'Eingeschaltet' : 'Ausgeschaltet'}</b><small>${pi.unavailable ? 'Steckdose meldet sich nicht' : 'Tippen zum ' + (pi.on ? 'Ausschalten' : 'Einschalten')}</small></span></button>` : '';
+  return `${sw}<div class="kt">
+      ${ksTile('plug', 'Leistung jetzt', pi.w == null ? '–' : fmtW(pi.w), pi.w != null && pi.on !== false ? `≈ ${fmt(pi.w * 24 / 1000, 2)} kWh pro Tag` : '', {cls:pi.w > 5 ? 'sun' : 'idle', ids:pi.pw || undefined, title:'Leistung'})}
+      ${ksTile('sun', 'Heute', k(today), eur(today), {ids:pi.en || pi.pw || undefined, title:pi.en ? 'Zählerstand' : 'Leistung'})}
+      ${ksTile('home', 'Dieser Monat', k(mon), [eur(mon), prevM != null ? `Vormonat ${k(prevM)}` : ''].filter(Boolean).join(' · '))}
+      ${ksTile('bat', 'Dieses Jahr', k(yr), [eur(yr), prevY != null ? `Vorjahr ${k(prevY)}` : ''].filter(Boolean).join(' · '))}
+      ${total != null ? ksTile('gauge', 'Zählerstand gesamt', k(total), `seit Inbetriebnahme · ${eur(total)}`, {wide:true, ids:pi.en, title:'Zählerstand'}) : ''}
+    </div>
+    <div class="wx2-box"><h3>Verbrauch <span>${fmt(price, 2)} €/kWh</span></h3>
+      <div class="pl-tabs" role="group" aria-label="Zeitraum">${[['day', '30 Tage'], ['month', '12 Monate'], ['year', 'Jahre']].map(([v, l]) => `<button data-act="pl-view" data-v="${v}" class="${plugView === v ? 'on' : ''}" aria-pressed="${plugView === v}">${l}</button>`).join('')}</div>
+      ${c.at ? chart : '<p class="note">Aufzeichnungen werden geladen …</p>'}</div>
+    ${c.src === 'power' ? '<p class="note">Kein Energiezähler (kWh) gefunden – der Verbrauch wird aus der gemessenen Leistung berechnet.</p>' : ''}
+    ${!pi.en && !pi.pw ? '<p class="note">Für diese Steckdose wurde kein Leistungs- oder Energiesensor gefunden. Wähle sie unten aus.</p>' : ''}
+    <details class="wp-src"><summary>Einstellungen</summary>${plugSettingsHtml(it)}</details>`;
+}
+function plugSettingsHtml(it){
+  if (!HASS) return '';
+  const nm = x => (x.attributes.friendly_name || x.entity_id), srt = (a, b) => nm(a).localeCompare(nm(b), 'de');
+  const opt = (list, cur) => list.sort(srt).map(x => `<option value="${esc(x.entity_id)}"${x.entity_id === cur ? ' selected' : ''}>${esc(nm(x))} · ${esc(fmtState(x))}</option>`).join('');
+  const sws = Object.values(HASS.states).filter(x => x.entity_id.startsWith('switch.')), auto = plugEnts({entity:it.entity});
+  const S = Object.values(HASS.states);
+  return `<div class="field"><label class="lbl" for="plugEnt">Steckdose (Schalter)</label><select id="plugEnt"><option value="">– nicht zugeordnet –</option>${opt(sws, it.entity)}</select></div>
+    <div class="field"><label class="lbl" for="plugPow">Leistung (W)</label><select id="plugPow"><option value="">${auto.pw ? 'automatisch: ' + esc(nm(HASS.states[auto.pw])) : 'automatisch: nicht gefunden'}</option>${opt(S.filter(isPowerSensor), it.power)}</select></div>
+    <div class="field"><label class="lbl" for="plugEn">Energiezähler (kWh)</label><select id="plugEn"><option value="">${auto.en ? 'automatisch: ' + esc(nm(HASS.states[auto.en])) : 'automatisch: nicht gefunden'}</option>${opt(S.filter(isEnergySensor), it.energy)}</select></div>
+    <div class="field"><label class="lbl" for="plugPrice">Strompreis (€/kWh)</label><input id="plugPrice" type="text" inputmode="decimal" value="${fmt(plugPrice(), 2)}"></div>`;
+}
+function plugPanelHtml(it){
+  if (!it) return '';
+  const pi = plugInfo(it);
+  return `<div class="flip${enChart ? ' flipped' : ''}" id="enFlip">
+    <div class="face front"><div class="ih"><h2>🔌 ${esc(pi.name || 'Steckdose')}</h2><button class="ix" data-act="close" aria-label="Schließen">×</button></div><div id="plBody">${plugBody(it)}</div></div>
+    <div class="face back" id="enBack">${enChart ? chartShellHtml() : ''}</div></div>`;
+}
+function renderPlug(force){
+  if (sel?.kind !== 'plug' || enChart || !$('#plBody')) return;
+  if (!force && (document.activeElement?.closest?.('#plBody .wp-src') )) return;
+  const it = findItem(sel.id); if (!it) return;
+  const open = $('#plBody .wp-src')?.open;
+  const h = plugBody(it); if ($('#plBody').innerHTML !== h){ $('#plBody').innerHTML = h; if (open) $('#plBody .wp-src').open = true; }
+}
+setInterval(() => renderPlug(false), 3000);
+
 /* ---------- Raumtemperatur (Temperaturfühler) ---------- */
 function devHumSensor(id){
   const ents = HASS?.entities || {}, dev = ents[id]?.device_id;
@@ -3964,7 +4100,7 @@ function usedEntities(){
   const allItems = [...state.items.map(i => [i, (state.floor || 'eg').toUpperCase()]), ...Object.entries(state.floorsData || {}).flatMap(([f, d]) => (d.items || []).map(i => [i, f.toUpperCase()]))];
   for (const [it, fl] of allItems){
     if (!it.entity) continue;
-    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'feuchte' ? 'Luftfeuchte' : it.type === 'temp' ? 'Raumtemperatur' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
+    add(it.entity, (it.type === 'heizung' ? 'Heizkörper' : it.type === 'kessel' ? 'Heizkessel' : it.type === 'feuchte' ? 'Luftfeuchte' : it.type === 'temp' ? 'Raumtemperatur' : it.type === 'steckdose' ? 'Steckdose' : it.type === 'sauger' ? 'Staubsauger-Symbol' : it.type === 'melder' ? 'Melder' : 'Rollo') + ' ' + fl);
   }
   for (const d of Object.values(state.floorsData || {})) if (d.vacuum) add(d.vacuum, 'Staubsauger');
   for (const id of state.healthExtra || []) add(id, 'Zusätzlich überwacht');
@@ -4834,6 +4970,19 @@ function updateRollos(){
       updateGlow(it, useMode && fi.cls === 'fwet' ? 0x2f7bd8 : null);
       tmpV.set(it.x, 0.1, it.z).project(cam());
       el.setAttribute('aria-label', `Luftfeuchte ${fi.text}${fi.rating ? ', ' + fi.rating : ''}`);
+      placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
+      continue;
+    }
+    if (it.type === 'steckdose'){
+      const pi = plugInfo(it);
+      if (!el._p){ el._p = 1; el.querySelector('.ic').innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/></svg>'; }
+      const txt = useMode ? pi.text : `${pi.name || 'Steckdose'} · ${pi.text}`;
+      if (el.lastChild.textContent !== txt) el.lastChild.textContent = txt;
+      el.classList.toggle('pon', pi.on === true); el.classList.toggle('poff', pi.on === false);
+      el.classList.toggle('off', pi.on == null && pi.w == null);
+      el.classList.toggle('sel', sel?.kind === 'item' && sel.id === it.id && !useMode);
+      tmpV.set(it.x, 0.1, it.z).project(cam());
+      el.setAttribute('aria-label', `Steckdose ${pi.name || ''}: ${pi.text}`);
       placed.push({el, x:(tmpV.x+1)/2*w, y:(1-tmpV.y)/2*h, vis:tmpV.z < 1 && tmpV.z > -1});
       continue;
     }
